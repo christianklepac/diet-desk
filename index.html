@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kaizen Kitchen</title>
+<meta name="theme-color" content="#2d7a4b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* A calm kitchen notebook: white page, deep ink, leaf green for foods to add, tomato red for foods to drop.
+   One column, the week's change on top, quick entry under it, tab bar at the bottom. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121513);--card:light-dark(#f5f6f3,#1b1f1c);--line:light-dark(#dfe3dc,#2c322d);
+--ink:light-dark(#18211b,#e9ede8);--mute:light-dark(#5d6a61,#9aa79e);
+--add:light-dark(#2d7a4b,#6fcf94);--addbg:light-dark(#e4f3e9,#183a26);
+--drop:light-dark(#c63d27,#ff8a72);--dropbg:light-dark(#fbe7e2,#43201a);
+--soon:light-dark(#8a6d1f,#e3c56b);--soonbg:light-dark(#f7efd6,#3a3218)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding:14px 16px calc(96px + env(safe-area-inset-bottom))}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.mark{font-weight:800;font-size:22px;letter-spacing:-.01em}.mark small{display:block;font-weight:500;font-size:13px;color:var(--mute)}
+button,input,textarea,select{font:inherit;color:inherit}
+.refresh{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.refresh[disabled]{opacity:.55}
+h2{font-size:19px;margin:22px 0 8px;font-weight:700}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
+.banner{border-radius:14px;padding:12px 14px;margin-bottom:12px;background:var(--soonbg);color:var(--ink)}
+.banner b{display:block}.banner.err{background:var(--dropbg)}
+.banner button{margin-top:8px}
+.week .lbl{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.week .big{font-size:22px;font-weight:800;line-height:1.2;margin:2px 0 10px}
+.week .pair{display:grid;gap:8px}
+.week .pair div{border-radius:12px;padding:10px 12px}
+.week .d{background:var(--dropbg)}.week .d b{color:var(--drop)}
+.week .a{background:var(--addbg)}.week .a b{color:var(--add)}
+.week .pair b{display:block;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.stat{background:var(--bg);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:26px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--mute)}
+.stat.g b{color:var(--add)}.stat.r b{color:var(--drop)}
+label.l{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:12px 0 6px}
+input,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--add) 45%,transparent);outline-offset:1px}
+#food{font-size:19px;padding:12px 14px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.seg button,.chip,.btn{font-size:15px;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip{min-height:36px;padding:5px 12px;font-size:14px}
+.chip.add[aria-pressed=true]{background:var(--addbg);color:var(--add);border-color:var(--add)}
+.chip.drop[aria-pressed=true]{background:var(--dropbg);color:var(--drop);border-color:var(--drop)}
+.chip[aria-pressed=false]{color:var(--mute)}
+.recent .chip{background:transparent}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.btn.main{background:var(--add);color:#fff;border-color:var(--add);font-weight:700;padding:10px 26px}
+.btn.ghost{background:transparent}
+details.more>summary{cursor:pointer;color:var(--mute);font-weight:600;min-height:40px;display:flex;align-items:center;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"+ ";margin-right:4px}details.more[open]>summary::before{content:"– "}
+.dayh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:4px;margin:22px 0 2px}
+.dayh h2{margin:0}.dayh span{color:var(--mute);font-size:14px}
+ul.ent{list-style:none;margin:0;padding:0}
+ul.ent li{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.t{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap;padding-top:1px;font-size:15px}
+.f{font-weight:600}.f small{font-weight:400;color:var(--mute)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tg{font-size:12.5px;padding:1px 8px;border-radius:999px;font-weight:600}
+.tg.add{background:var(--addbg);color:var(--add)}.tg.drop{background:var(--dropbg);color:var(--drop)}.tg.soon{background:var(--soonbg);color:var(--soon)}
+.pend{font-size:12px;color:var(--soon);font-weight:600}
+.note{color:var(--mute);font-size:14px}
+.ia{display:flex;gap:2px}.ia button{font-size:14px;min-height:36px;padding:4px 9px;border:0;border-radius:8px;background:transparent;color:var(--mute);cursor:pointer}
+.ia button.yes{color:var(--drop);font-weight:700}
+.empty{color:var(--mute);padding:12px 0}
+.dayline{font-size:14px;color:var(--mute);padding:6px 0}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:8em minmax(0,1fr) 2em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:12px;border-radius:6px;min-width:3px}
+.bar .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+ul.back{list-style:none;padding:0;margin:0}
+ul.back li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.small{font-size:13px;color:var(--mute)}
+ul.plan{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+ul.plan li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:4px 10px;padding:10px 12px;border-radius:12px;background:var(--card)}
+ul.plan li.now{outline:2px solid var(--add)}ul.plan li.past{opacity:.6}
+ul.plan .wn{font-weight:800}ul.plan .dt{color:var(--mute);font-size:13px}
+ul.plan .dd{color:var(--drop)}ul.plan .aa{color:var(--add)}
+.soon-card a{color:var(--add);font-weight:600}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:24px}
+.foot button{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+nav.tabs a{display:flex;align-items:center;justify-content:center;min-height:56px;text-decoration:none;color:var(--mute);font-weight:600;font-size:14px}
+nav.tabs a.on{color:var(--add);box-shadow:inset 0 3px 0 var(--add)}
+#toast{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:6}
+.toast{background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-weight:600;font-size:15px;max-width:90vw}
+.toast.err{background:var(--drop);color:#fff}
+@media(prefers-reduced-motion:no-preference){ul.ent li.new{animation:in .6s ease-out}@keyframes in{from{background:var(--addbg)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="mark">Kaizen Kitchen<small id="dateline"></small></div>
+    <button class="refresh" id="refresh" type="button">Sync</button>
+  </header>
+  <div id="banner"></div>
+  <main id="view"><p class="empty">Loading.</p></main>
+  <p class="foot" id="ver"></p>
+</div>
+<nav class="tabs" aria-label="Views"><div>
+  <a href="#today" data-tab="today">Today</a>
+  <a href="#log" data-tab="log">Log</a>
+  <a href="#plan" data-tab="plan">Plan</a>
+  <a href="#meals" data-tab="meals">Meals</a>
+  <a href="#groceries" data-tab="groceries">Groceries</a>
+</div></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- constants ---------- */
+var SID="1X1-1NYA5nV_8UVRogmESj5FEm8xYpwdX2fGN-_IvoXA";
+var CLIENT_ID="780031919571-o7vnff1gdeqbh74erpomlm4kgkujbd2b.apps.googleusercontent.com";
+var SCOPE="https://www.googleapis.com/auth/spreadsheets";
+var API="https://sheets.googleapis.com/v4/spreadsheets/"+SID;
+var P="kk.";
+var MEALS=["Breakfast","Lunch","Dinner","Snack","Drink"],PORTIONS=["Small","Normal","Large"];
+var PLAN_DOC="https://claude.ai/artifact/U4LnVp4irdeuUef8nUn7eM",MEAL_DOC="https://claude.ai/artifact/67MYdpoLHmyJXmDCVhRpUN";
+
+var S={log:[],days:{},weeks:[],tags:[],loadedAt:null,authNeeded:false,problem:null,busy:false,
+  form:null,editing:null,confirmDel:null,lastAdded:null,tagsAll:false,dayForm:null};
+
+/* ---------- helpers ---------- */
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function pad(n){return n<10?"0"+n:""+n}
+function now(){return new Date()}
+function iso(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function fromIso(s){var p=String(s).split("-");return new Date(+p[0],p[1]-1,+p[2])}
+function addDays(s,n){var d=fromIso(s);d.setDate(d.getDate()+n);return iso(d)}
+function today(){return iso(now())}
+function store(k,v){try{if(v===undefined){var x=localStorage.getItem(P+k);return x?JSON.parse(x):null}if(v===null)localStorage.removeItem(P+k);else localStorage.setItem(P+k,JSON.stringify(v))}catch(e){return null}}
+var DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function short(s){var d=fromIso(s);return MON[d.getMonth()]+" "+d.getDate()}
+function longDay(s){var d=fromIso(s);return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getDay()]+", "+MON[d.getMonth()]+" "+d.getDate()}
+function fmtT(t){if(!t)return"";var m=/^(\d{1,2}):(\d{2})/.exec(t);if(!m)return t;var h=+m[1];return ((h+11)%12+1)+":"+m[2]+(h<12?" am":" pm")}
+function hhmm(d){return pad(d.getHours())+":"+pad(d.getMinutes())}
+function isoOf(v){
+  v=String(v==null?"":v).trim();if(!v)return"";
+  var m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);if(m)return m[1]+"-"+pad(+m[2])+"-"+pad(+m[3]);
+  m=/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(v);if(m){var y=+m[3];if(y<100)y+=2000;return y+"-"+pad(+m[1])+"-"+pad(+m[2])}
+  return "";
+}
+function timeOf(v){v=String(v==null?"":v).trim();var m=/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i.exec(v);if(!m)return"";var h=+m[1];if(m[3]){h=h%12;if(/pm/i.test(m[3]))h+=12}return pad(h)+":"+m[2]}
+function list(s){return String(s||"").split(",").map(function(t){return t.trim().toLowerCase()}).filter(Boolean)}
+function safe(s){s=String(s==null?"":s);return /^[=+\-@]/.test(s)?"'"+s:s}
+function toast(msg,err){var t=$("toast");t.innerHTML='<div class="toast'+(err?" err":"")+'">'+esc(msg)+"</div>";clearTimeout(toast.t);toast.t=setTimeout(function(){t.innerHTML=""},err?6000:2400)}
+
+/* ---------- parsers: the only code that knows column letters ---------- */
+// Log: A ID, B date, C time, D meal, E food, F portion, G tags, H planned meal, I note, J source, K added
+function parseLog(rows){
+  var out=[];
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var id=String(r[0]||"").trim();if(!id)continue;
+    out.push({id:id,date:isoOf(r[1]),time:timeOf(r[2]),meal:r[3]||"",food:String(r[4]||""),portion:r[5]||"Normal",tags:list(r[6]),plan:r[7]||"",note:r[8]||"",source:r[9]||"",added:r[10]||"",row:i+1})}
+  return out;
+}
+// Days: A date, B weight, C energy, D note
+function parseDays(rows){
+  var out={};
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var d=isoOf(r[0]);if(!d)continue;
+    out[d]={date:d,weight:r[1]==null?"":String(r[1]),energy:r[2]==null?"":String(r[2]),note:r[3]||"",row:i+1}}
+  return out;
+}
+// Weeks: A ID, B starts, C drop, D drop tags, E add, F add tags, G status, H check-in date, I check-in note
+function parseWeeks(rows){
+  var out=[];
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var id=String(r[0]||"").trim();if(!id)continue;
+    out.push({id:id,n:parseInt(id.replace(/\D/g,""),10)||0,starts:isoOf(r[1]),drop:r[2]||"",dropTags:list(r[3]),add:r[4]||"",addTags:list(r[5]),status:String(r[6]||"").toLowerCase(),ciDate:isoOf(r[7]),ciNote:r[8]||"",row:i+1})}
+  return out.sort(function(a,b){return a.starts<b.starts?-1:a.starts>b.starts?1:0});
+}
+// Tags: A tag, B label, C kind, D week, E keywords, F description
+function parseTags(rows){
+  var out=[];
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var t=String(r[0]||"").trim().toLowerCase();if(!t)continue;
+    var kw=String(r[4]||"").split(",").map(function(k){return k.trim().toLowerCase()}).filter(Boolean);
+    out.push({tag:t,label:r[1]||t,kind:String(r[2]||"").trim().toLowerCase(),week:String(r[3]||"").trim().toUpperCase(),keywords:kw,desc:r[5]||"",row:i+1})}
+  return out;
+}
+
+/* ---------- the plan and tags ---------- */
+function tagDef(t){for(var i=0;i<S.tags.length;i++)if(S.tags[i].tag===t)return S.tags[i];return null}
+function weekById(id){for(var i=0;i<S.weeks.length;i++)if(S.weeks[i].id===id)return S.weeks[i];return null}
+function weekOn(day){var w=null;for(var i=0;i<S.weeks.length;i++){if(S.weeks[i].starts&&S.weeks[i].starts<=day)w=S.weeks[i]}
+  if(w&&addDays(w.starts,7)<=day&&w===S.weeks[S.weeks.length-1])return {id:w.id,n:w.n,after:true,starts:w.starts,drop:"",add:"Keep it going",dropTags:[],addTags:[]};return w}
+function tagStart(t){var d=tagDef(t);if(!d||!d.week)return "";var w=weekById(d.week);return w?w.starts:""}
+// A drop tag counts as a slip only once its plan week has started.
+function inEffect(t,day){var d=tagDef(t);if(!d||d.kind!=="drop")return false;var s=tagStart(t);return !!s&&day>=s}
+function tagCls(t,day){var d=tagDef(t);if(!d)return"";return d.kind==="add"?"add":inEffect(t,day)?"drop":"soon"}
+function kwRe(k){return k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/'/g,"'?").replace(/[\s-]+/g,"[\\s-]*")}
+var reCache={key:"",res:[]};
+function tagRes(){
+  var key=S.tags.map(function(t){return t.tag+":"+t.keywords.join("|")}).join(";");
+  if(reCache.key!==key){reCache={key:key,res:S.tags.filter(function(t){return t.keywords.length}).map(function(t){
+    return {tag:t.tag,re:new RegExp("(^|[^a-z])("+t.keywords.map(kwRe).join("|")+")(s|es)?(?![a-z])","i")}})}}
+  return reCache.res;
+}
+function detect(food,meal,portion){
+  var s=[],t=String(food||"").toLowerCase();
+  tagRes().forEach(function(x){if(x.re.test(t)&&s.indexOf(x.tag)<0)s.push(x.tag)});
+  if(portion==="Large"&&/\b(rice|pasta|noodles|bread|potato(es)?|tortillas?)\b/.test(t)&&tagDef("carbs")&&s.indexOf("carbs")<0)s.push("carbs");
+  return s;
+}
+
+/* ---------- sign-in and API ---------- */
+var AUTH={token:null,exp:0};
+(function(){var t=store("tok");if(t&&t.exp>Date.now()+60000){AUTH.token=t.token;AUTH.exp=t.exp}})();
+function hasToken(){return !!AUTH.token&&AUTH.exp>Date.now()+30000}
+function redirectUri(){return location.origin+location.pathname.replace(/index\.html$/,"")}
+// Full-page redirect: sign-in pop-ups fail inside installed apps.
+function signIn(){
+  keepForm();store("form",S.form);
+  var state=Math.random().toString(36).slice(2);store("oauthState",state);
+  var q=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:redirectUri(),response_type:"token",scope:SCOPE,include_granted_scopes:"true",state:state});
+  if(!store("consented"))q.set("prompt","consent");
+  location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+q.toString());
+}
+function handleOAuthReturn(){
+  var h=location.hash.charAt(0)==="#"?location.hash.slice(1):"";
+  if(!h||!/(access_token|error)=/.test(h))return;
+  var p=new URLSearchParams(h);history.replaceState(null,"",location.pathname+location.search);
+  var want=store("oauthState");store("oauthState",null);
+  var f=store("form");if(f)S.form=f;store("form",null);
+  if(p.get("error")){S.problem={t:p.get("error")==="access_denied"?"Sign-in was cancelled.":"Google sign-in failed.",d:"Press Connect to try again."};return}
+  if(!want||p.get("state")!==want){S.problem={t:"Google sign-in did not match this session.",d:"Press Connect to try again."};return}
+  AUTH.token=p.get("access_token");AUTH.exp=Date.now()+(Number(p.get("expires_in"))||3600)*1000;
+  store("tok",{token:AUTH.token,exp:AUTH.exp});store("consented",true);
+}
+async function api(path,opts){
+  if(!hasToken())throw {code:"auth"};
+  var o=opts||{},r;
+  try{r=await fetch(API+path,{method:o.method||"GET",body:o.body,headers:{Authorization:"Bearer "+AUTH.token,"Content-Type":"application/json"}})}catch(e){throw {code:"offline"}}
+  if(r.status===401){AUTH.token=null;store("tok",null);throw {code:"auth"}}
+  if(!r.ok){var m="";try{m=(await r.json()).error.message}catch(e){}throw {code:"http_"+r.status,message:m}}
+  return r.json();
+}
+var RANGES=["Log!A:K","Days!A:D","Weeks!A:I","Tags!A:F"];
+async function fetchAll(){
+  var j=await api("/values:batchGet?"+RANGES.map(function(r){return "ranges="+encodeURIComponent(r)}).join("&"));
+  var vr=j.valueRanges||[];
+  return {log:(vr[0]&&vr[0].values)||[],days:(vr[1]&&vr[1].values)||[],weeks:(vr[2]&&vr[2].values)||[],tags:(vr[3]&&vr[3].values)||[]};
+}
+function put(range,values){return api("/values/"+encodeURIComponent(range)+"?valueInputOption=USER_ENTERED",{method:"PUT",body:JSON.stringify({values:values})})}
+function clearRange(range){return api("/values/"+encodeURIComponent(range)+":clear",{method:"POST",body:"{}"})}
+function explain(e){
+  var c=e&&e.code;
+  if(c==="offline")return {t:"No connection.",d:"Changes are saved on this device and upload on the next sync."};
+  if(c==="http_403")return {t:"Google refused access to the sheet.",d:"Connect with the Google account that owns the Diet progress tracker. "+((e.message||"").slice(0,140))};
+  if(c==="http_404")return {t:"The sheet was not found.",d:"It may have been moved or deleted."};
+  if(c==="http_400")return {t:"The sheet rejected a change.",d:((e.message||"").slice(0,200))};
+  if(c==="http_429"||/^http_5/.test(c||""))return {t:"Google Sheets is busy.",d:"Wait a moment and press Sync."};
+  return {t:"Something went wrong talking to Google Sheets.",d:((e&&e.message)||"").slice(0,200)};
+}
+
+/* ---------- queue: every change is applied on the device first, then uploaded ---------- */
+function queue(){return store("queue")||[]}
+function setQueue(q){store("queue",q)}
+function findEntry(id){for(var i=0;i<S.log.length;i++)if(S.log[i].id===id)return S.log[i];return null}
+function applyLocal(op){
+  if(op.kind==="add"){if(findEntry(op.tmp))return;var f=op.f;S.log.push({id:op.tmp,date:f.date,time:f.time,meal:f.meal,food:f.food,portion:f.portion,tags:f.tags.slice(),plan:"",note:f.note,source:"App",added:"",pending:true});return}
+  if(op.kind==="edit"){var e=findEntry(op.id);if(!e)return;var g=op.f;e.date=g.date;e.time=g.time;e.meal=g.meal;e.food=g.food;e.portion=g.portion;e.tags=g.tags.slice();e.note=g.note;e.pending=true;return}
+  if(op.kind==="del"){S.log=S.log.filter(function(x){return x.id!==op.id});return}
+  if(op.kind==="day"){var d=S.days[op.date]||{date:op.date};d.weight=op.f.weight;d.energy=op.f.energy;d.note=op.f.note;d.pending=true;S.days[op.date]=d;return}
+}
+function logRow(id,f,added){return [id,f.date,f.time,f.meal,safe(f.food),f.portion,f.tags.join(", "),"",safe(f.note),"App",added]}
+async function sendOp(op,ctx){
+  if(op.kind==="add"){
+    var f=op.f;
+    // A retried add must not create a second row.
+    var dup=ctx.log.filter(function(e){return e.source==="App"&&e.date===f.date&&e.time===f.time&&e.food===f.food})[0];
+    if(dup){ctx.tmp[op.tmp]=dup.id;return}
+    var n=++ctx.maxN,id="L-"+("000"+n).slice(-Math.max(4,String(n).length)),row=++ctx.maxRow;
+    var added=new Date(op.at);
+    await put("Log!A"+row+":K"+row,[logRow(id,f,iso(added)+" "+hhmm(added))]);
+    ctx.tmp[op.tmp]=id;ctx.rows[id]=row;return;
+  }
+  if(op.kind==="edit"||op.kind==="del"){
+    var rid=ctx.tmp[op.id]||op.id,r=ctx.rows[rid];
+    if(!r)throw {code:"gone",message:"That entry is no longer in the sheet."};
+    if(op.kind==="del"){await clearRange("Log!A"+r+":K"+r);return}
+    var g=op.f;
+    // B to I only; H (planned meal) is left as it is.
+    await put("Log!B"+r+":I"+r,[[g.date,g.time,g.meal,safe(g.food),g.portion,g.tags.join(", "),null,safe(g.note)]]);
+    return;
+  }
+  if(op.kind==="day"){
+    var dr=ctx.dayRows[op.date];if(!dr){dr=++ctx.dayMax;ctx.dayRows[op.date]=dr}
+    await put("Days!A"+dr+":D"+dr,[[op.date,op.f.weight,op.f.energy,safe(op.f.note)]]);
+    return;
+  }
+}
+function buildCtx(got){
+  var log=parseLog(got.log),ctx={log:log,rows:{},tmp:{},maxN:0,maxRow:Math.max(1,got.log.length),dayRows:{},dayMax:Math.max(1,got.days.length)};
+  log.forEach(function(e){ctx.rows[e.id]=e.row;var m=/^L-(\d+)$/i.exec(e.id);if(m)ctx.maxN=Math.max(ctx.maxN,+m[1])});
+  var days=parseDays(got.days);Object.keys(days).forEach(function(d){ctx.dayRows[d]=days[d].row});
+  return ctx;
+}
+async function sync(interactive){
+  if(S.busy)return;
+  if(!hasToken()){if(interactive){signIn();return}S.authNeeded=true;render();return}
+  S.busy=true;paintChrome();
+  var fresh=false,lost=0;
+  try{
+    var got=await fetchAll(),q=queue();
+    if(q.length){
+      var ctx=buildCtx(got);
+      while(q.length){
+        try{await sendOp(q[0],ctx)}catch(e){if(e.code==="auth"||e.code==="offline")throw e;lost++;S.problem=e.code==="gone"?{t:"One change could not be saved.",d:e.message}:explain(e)}
+        q.shift();setQueue(q);
+      }
+      if(S.lastAdded&&ctx.tmp[S.lastAdded])S.lastAdded=ctx.tmp[S.lastAdded];
+      got=await fetchAll();
+    }
+    S.log=parseLog(got.log);S.days=parseDays(got.days);S.weeks=parseWeeks(got.weeks);S.tags=parseTags(got.tags);
+    S.loadedAt=now();S.authNeeded=false;fresh=true;if(!lost)S.problem=null;
+    store("cache",{log:S.log,days:S.days,weeks:S.weeks,tags:S.tags,at:S.loadedAt.getTime()});
+  }catch(e){
+    if(e.code==="auth")S.authNeeded=true;else S.problem=explain(e);
+  }
+  if(fresh)queue().forEach(applyLocal);
+  S.busy=false;render();
+  if(interactive&&fresh&&!lost)toast("Up to date");
+}
+function act(label,op){
+  applyLocal(op);var q=queue();q.push(op);setQueue(q);
+  render();
+  toast(hasToken()&&navigator.onLine!==false?label:label+". Saved on this device");
+  sync(false);
+}
+// Changing an entry that hasn't uploaded yet rewrites its queued add instead of queuing a second change.
+function changePending(id,fn){
+  var q=queue(),hit=false;
+  for(var i=0;i<q.length;i++){if(q[i].kind==="add"&&q[i].tmp===id){hit=true;if(fn(q,i)===false){q.splice(i,1)}break}}
+  if(hit)setQueue(q);return hit;
+}
+
+/* ---------- the entry form ---------- */
+function guessMeal(){var h=now().getHours();return h<10?"Breakfast":h<15?"Lunch":h<17?"Snack":h<21?"Dinner":"Snack"}
+function blankForm(){var n=now();return {food:"",meal:guessMeal(),portion:"Normal",date:iso(n),time:hhmm(n),note:"",tags:[],touched:false}}
+function keepForm(){
+  if(!S.form||!$("food"))return;
+  S.form.food=$("food").value;S.form.note=$("note")?$("note").value:S.form.note;
+  if($("fdate"))S.form.date=$("fdate").value||S.form.date;if($("ftime"))S.form.time=$("ftime").value;
+  keepDayForm();
+}
+function keepDayForm(){if(!S.dayForm||!$("dweight"))return;S.dayForm.weight=$("dweight").value;S.dayForm.note=$("dnote").value}
+function retag(){if(!S.form.touched)S.form.tags=detect(S.form.food,S.form.meal,S.form.portion)}
+function seg(name,opts,cur){return opts.map(function(o){return '<button type="button" data-act="'+name+'" data-v="'+esc(o)+'" aria-pressed="'+(o===cur)+'">'+esc(o)+'</button>'}).join("")}
+function tagChips(){
+  var f=S.form,show=S.tags.filter(function(t){return S.tagsAll||f.tags.indexOf(t.tag)>=0});
+  return show.map(function(t){return '<button type="button" class="chip '+(t.kind==="add"?"add":"drop")+'" data-act="tag" data-v="'+esc(t.tag)+'" aria-pressed="'+(f.tags.indexOf(t.tag)>=0)+'">'+esc(t.label)+'</button>'}).join("")+
+    (S.tags.length?'<button type="button" class="chip" data-act="alltags" aria-pressed="false">'+(S.tagsAll?"Fewer":"All tags")+'</button>':'<span class="small">Tags load after the first sync.</span>');
+}
+function recentFoods(){
+  var since=addDays(today(),-21),freq={},seen={};
+  S.log.filter(function(e){return e.date>=since}).forEach(function(e){var k=e.food.trim();if(!k)return;var lk=k.toLowerCase();freq[lk]=(freq[lk]||0)+1;if(!seen[lk])seen[lk]=k});
+  return Object.keys(freq).sort(function(a,b){return freq[b]-freq[a]}).slice(0,6).map(function(k){return seen[k]});
+}
+function formHTML(){
+  var f=S.form,ed=!!S.editing,rec=ed?[]:recentFoods();
+  return '<form class="card" id="entryform" autocomplete="off">'+
+    '<label class="l" for="food">'+(ed?"Edit entry":"What did you eat or drink?")+'</label>'+
+    '<input id="food" value="'+esc(f.food)+'" placeholder="e.g. chicken and rice bowl" enterkeyhint="done">'+
+    (rec.length?'<div class="row recent" style="margin-top:8px">'+rec.map(function(r){return '<button type="button" class="chip" data-act="recent" data-v="'+esc(r)+'">'+esc(r)+'</button>'}).join("")+'</div>':"")+
+    '<label class="l">Meal</label><div class="row seg">'+seg("meal",MEALS,f.meal)+'</div>'+
+    '<label class="l">Portion</label><div class="row seg">'+seg("portion",PORTIONS,f.portion)+'</div>'+
+    '<label class="l">Tags <span class="small">(guessed from what you type; tap to change)</span></label><div class="row" id="tagrow">'+tagChips()+'</div>'+
+    '<details class="more"'+(ed||f.note||f.date!==today()?" open":"")+'><summary>Time and note</summary>'+
+      '<div class="two"><input type="date" id="fdate" value="'+esc(f.date)+'" aria-label="Date"><input type="time" id="ftime" value="'+esc(f.time)+'" aria-label="Time"></div>'+
+      '<label class="l" for="note">Note <span class="small">(optional: hunger, mood, where you were)</span></label><input id="note" value="'+esc(f.note)+'">'+
+    '</details>'+
+    '<div class="actions"><button class="btn main" type="submit">'+(ed?"Save changes":"Save")+'</button>'+(ed?'<button class="btn ghost" type="button" data-act="canceledit">Cancel</button>':"")+'</div>'+
+  '</form>';
+}
+function submitEntry(){
+  keepForm();var f=S.form;var food=f.food.trim();if(!food){$("food").focus();return}
+  var data={date:f.date||today(),time:f.time||"",meal:f.meal,food:food,portion:f.portion,tags:f.tags.slice(),note:f.note.trim()};
+  var ed=S.editing;S.editing=null;S.form=blankForm();
+  if(ed){
+    S.lastAdded=ed;
+    if(changePending(ed,function(q,i){q[i].f=data})){applyLocal({kind:"edit",id:ed,f:data});render();toast("Updated");sync(false);return}
+    act("Updated",{kind:"edit",id:ed,f:data});return;
+  }
+  var t=Date.now(),tmp="new-"+t;S.lastAdded=tmp;
+  act("Saved",{kind:"add",tmp:tmp,f:data,at:t});
+}
+
+/* ---------- views ---------- */
+function weekInfo(){
+  var t=today(),w=weekOn(t),first=S.weeks[0];
+  return {w:w,first:first,t:t};
+}
+function weekStats(){
+  var t=today(),w=weekOn(t),start;
+  if(w&&!w.after)start=w.starts;else{var d=now();d.setDate(d.getDate()-((d.getDay()+6)%7));start=iso(d)}
+  var ents=S.log.filter(function(e){return e.date>=start&&e.date<=t}),daysSoFar=Math.round((fromIso(t)-fromIso(start))/864e5)+1;
+  var booze={},adds=0,slips=0,cnt={};
+  ents.forEach(function(e){e.tags.forEach(function(k){var d=tagDef(k);if(!d)return;cnt[k]=(cnt[k]||0)+1;if(d.kind==="add")adds++;else if(inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
+  return {start:start,daysSoFar:daysSoFar,af:daysSoFar-Object.keys(booze).length,adds:adds,slips:slips,cnt:cnt,n:ents.length};
+}
+function statsHTML(st){
+  return '<div class="stats"><div class="stat g"><b>'+st.af+'/'+st.daysSoFar+'</b><span>alcohol-free days</span></div>'+
+    '<div class="stat g"><b>'+st.adds+'</b><span>good foods logged</span></div>'+
+    '<div class="stat '+(st.slips?"r":"")+'"><b>'+st.slips+'</b><span>slips on dropped foods</span></div></div>';
+}
+function weekCard(){
+  var wi=weekInfo(),w=wi.w,h='<section class="card week">';
+  if(!w){
+    var f=wi.first;
+    h+='<div class="lbl">'+(f?"Plan starts "+esc(longDay(f.starts)):"Plan")+'</div>';
+    if(f)h+='<div class="big">Week 1: '+esc(f.drop)+'</div><div class="pair"><div class="a"><b>Add</b>'+esc(f.add)+'</div></div>';
+    else h+='<div class="big">Sync to load the 12-week plan.</div>';
+    return h+'</section>';
+  }
+  if(w.after)return h+'<div class="lbl">After week '+esc(w.n)+'</div><div class="big">Keep it going. Every change is still in place.</div>'+statsHTML(weekStats())+'</section>';
+  h+='<div class="lbl">Week '+esc(w.n)+' · '+esc(short(w.starts))+' to '+esc(short(addDays(w.starts,6)))+'</div>';
+  h+='<div class="pair">'+(w.drop?'<div class="d"><b>Drop</b>'+esc(w.drop)+'</div>':"")+(w.add?'<div class="a"><b>Add</b>'+esc(w.add)+'</div>':"")+'</div>';
+  return h+statsHTML(weekStats())+'</section>';
+}
+function entryHTML(x,day){
+  var tags=x.tags.filter(function(k){return tagDef(k)}).map(function(k){return '<span class="tg '+tagCls(k,day)+'">'+esc(tagDef(k).label)+'</span>'}).join("");
+  var meta=esc(x.meal)+(x.portion&&x.portion!=="Normal"?", "+esc(x.portion.toLowerCase()):"");
+  return '<li class="'+(x.id===S.lastAdded?"new":"")+'"><span class="t">'+esc(fmtT(x.time))+'</span>'+
+    '<div><div class="f">'+esc(x.food)+' <small>· '+meta+'</small>'+(x.pending?' <span class="pend">not synced</span>':"")+'</div>'+
+    (tags?'<div class="tags">'+tags+'</div>':"")+(x.note?'<div class="note">'+esc(x.note)+'</div>':"")+'</div>'+
+    '<div class="ia">'+(S.confirmDel===x.id?'<button type="button" data-act="delyes" data-id="'+esc(x.id)+'" class="yes">Delete</button><button type="button" data-act="delno">Keep</button>':
+      '<button type="button" data-act="edit" data-id="'+esc(x.id)+'">Edit</button><button type="button" data-act="del" data-id="'+esc(x.id)+'" aria-label="Delete">✕</button>')+'</div></li>';
+}
+function byTime(a,b){return (a.time||"99").localeCompare(b.time||"99")}
+function dayLine(day){var d=S.days[day];if(!d)return"";var p=[];if(d.weight)p.push(esc(d.weight)+" lb");if(d.energy)p.push("energy "+esc(d.energy)+"/5");if(d.note)p.push(esc(d.note));return p.length?'<div class="dayline">'+p.join(" · ")+(d.pending?' <span class="pend">not synced</span>':"")+'</div>':""}
+function dayBlock(day,title){
+  var es=S.log.filter(function(e){return e.date===day}).sort(byTime);
+  return '<div class="dayh"><h2>'+esc(title||longDay(day))+'</h2><span>'+es.length+" "+(es.length===1?"entry":"entries")+'</span></div>'+dayLine(day)+
+    '<ul class="ent">'+(es.length?es.map(function(x){return entryHTML(x,day)}).join(""):'<li class="empty" style="display:block">Nothing logged yet.</li>')+'</ul>';
+}
+function dayFormHTML(){
+  var t=today(),d=S.days[t]||{};
+  if(!S.dayForm||S.dayForm.date!==t)S.dayForm={date:t,weight:d.weight||"",energy:d.energy||"",note:d.note||""};
+  var f=S.dayForm;
+  return '<details class="more card" style="padding:4px 16px"><summary>Weight, energy and a note for today</summary>'+
+    '<form id="dayform" autocomplete="off" style="padding-bottom:12px"><div class="two"><div><label class="l" for="dweight">Weight (lb, optional)</label><input id="dweight" inputmode="decimal" value="'+esc(f.weight)+'"></div><div></div></div>'+
+    '<label class="l">Energy</label><div class="row seg">'+seg("energy",["1","2","3","4","5"],String(f.energy))+'</div>'+
+    '<label class="l" for="dnote">Note</label><input id="dnote" value="'+esc(f.note)+'">'+
+    '<div class="actions"><button class="btn main" type="submit">Save day</button></div></form></details>';
+}
+function viewToday(){
+  return weekCard()+formHTML()+dayFormHTML()+dayBlock(today(),"Today");
+}
+function viewLog(){
+  var st=weekStats(),h='<h2 style="margin-top:4px">This week, since '+esc(longDay(st.start))+'</h2><section class="card">'+statsHTML(st).replace('class="stats"','class="stats" style="margin:0 0 14px"');
+  var ks=Object.keys(st.cnt).sort(function(a,b){return st.cnt[b]-st.cnt[a]}),mx=1;ks.forEach(function(k){mx=Math.max(mx,st.cnt[k])});
+  h+=ks.length?'<div class="bars">'+ks.map(function(k){var c=tagCls(k,today());return '<div class="bar"><span>'+esc(tagDef(k).label)+'</span><i style="width:'+(st.cnt[k]/mx*100)+'%;background:var(--'+(c==="add"?"add":c==="drop"?"drop":"soon")+')"></i><span class="n">'+st.cnt[k]+'</span></div>'}).join("")+'</div><p class="small" style="margin:8px 0 0">Red: a food already dropped in the plan. Gold: one coming up later.</p>':'<p class="small" style="margin:0">Tags from this week\'s entries will tally here.</p>';
+  h+='</section>';
+  var since=addDays(today(),-13),bf={},label={};
+  S.log.filter(function(e){return e.date>=since}).forEach(function(e){if(e.tags.some(function(k){var d=tagDef(k);return d&&d.kind==="drop"})){var f=e.food.trim().toLowerCase();bf[f]=(bf[f]||0)+1;label[f]=e.food.trim()}});
+  var bt=Object.keys(bf).sort(function(a,b){return bf[b]-bf[a]}).slice(0,6);
+  h+='<h2>Keeps coming back</h2><p class="small" style="margin-top:-4px">Foods on the drop list you\'ve logged most in the last 14 days.</p><ul class="back">'+(bt.length?bt.map(function(f){return '<li><span>'+esc(label[f])+'</span><b>'+bf[f]+'×</b></li>'}).join(""):'<li class="small">Nothing yet.</li>')+'</ul>';
+  var days={};S.log.forEach(function(e){if(e.date)days[e.date]=1});Object.keys(S.days).forEach(function(d){days[d]=1});
+  var ds=Object.keys(days).sort().reverse(),t=today();
+  if(!ds.length)h+='<p class="empty">No entries yet. Log your first one on Today.</p>';
+  ds.slice(0,S.showAll?400:14).forEach(function(d){h+=dayBlock(d,d===t?"Today":null)});
+  if(ds.length>14&&!S.showAll)h+='<div class="actions"><button type="button" class="btn ghost" data-act="showall">Show earlier days</button></div>';
+  return h;
+}
+function viewPlan(){
+  var t=today(),cur=weekOn(t);
+  var h='<h2 style="margin-top:4px">The 12-week plan</h2><p class="small" style="margin-top:-4px">One drop and one add a week; earlier changes stay in place. The Sunday check-in arrives in the next update. Full notes are in the <a href="'+PLAN_DOC+'" target="_blank" rel="noopener">plan doc</a>.</p><ul class="plan">';
+  if(!S.weeks.length)return h+'</ul><p class="empty">Sync to load the plan.</p>';
+  S.weeks.forEach(function(w){var cls=cur&&!cur.after&&cur.id===w.id?"now":(w.starts&&addDays(w.starts,7)<=t?"past":"");
+    h+='<li class="'+cls+'"><span class="wn">Wk '+esc(w.n)+'</span><div><div class="dt">'+esc(w.starts?short(w.starts):"")+(w.status&&w.status!=="upcoming"?" · "+esc(w.status):"")+'</div>'+
+      (w.drop?'<div><span class="dd">Drop:</span> '+esc(w.drop)+'</div>':"")+(w.add?'<div><span class="aa">Add:</span> '+esc(w.add)+'</div>':"")+'</div></li>'});
+  return h+'</ul>';
+}
+function viewSoon(what){
+  return '<section class="card soon-card" style="margin-top:4px"><h2 style="margin-top:0">'+(what==="meals"?"Meals":"Groceries")+' are coming next</h2>'+
+    '<p>'+(what==="meals"?"The weekly meal grid, recipes and one-tap \"ate it\" logging are the next build stage.":"The shopping list with check-off for Trader Joe's is the next build stage.")+'</p>'+
+    '<p>Until then, use the <a href="'+MEAL_DOC+'" target="_blank" rel="noopener">meal plan and grocery list doc</a>.</p></section>';
+}
+
+/* ---------- router and render ---------- */
+function route(){var h=location.hash.replace(/^#/,"");return ["today","log","plan","meals","groceries"].indexOf(h)>=0?h:"today"}
+function paintChrome(){
+  var r=route();Array.prototype.forEach.call(document.querySelectorAll("nav.tabs a"),function(a){a.classList.toggle("on",a.getAttribute("data-tab")===r)});
+  var b=$("refresh");b.disabled=S.busy;var q=queue().length;b.textContent=S.busy?"Syncing":q?"Sync ("+q+")":"Sync";
+  var d=now();$("dateline").textContent=longDay(iso(d));
+  var bn="";
+  if(S.authNeeded)bn='<div class="banner"><b>Connect to Google to sync.</b>'+(q?q+" change"+(q===1?" is":"s are")+" saved on this device. ":"")+'<br><button type="button" class="btn main" data-act="connect">Connect</button></div>';
+  else if(S.problem)bn='<div class="banner err"><b>'+esc(S.problem.t)+'</b>'+esc(S.problem.d||"")+'</div>';
+  $("banner").innerHTML=bn;
+}
+function render(){
+  if(!S.form)S.form=blankForm();
+  var r=route(),v=$("view"),focus=document.activeElement&&document.activeElement.id,sel=null;
+  if(focus==="food"){try{sel=[$("food").selectionStart,$("food").selectionEnd]}catch(e){}}
+  var openMore=Array.prototype.map.call(v.querySelectorAll("details.more"),function(d){return d.open});
+  v.innerHTML=r==="log"?viewLog():r==="plan"?viewPlan():r==="meals"||r==="groceries"?viewSoon(r):viewToday();
+  Array.prototype.forEach.call(v.querySelectorAll("details.more"),function(d,i){if(openMore[i])d.open=true});
+  if(focus&&$(focus)){$(focus).focus();if(sel&&focus==="food"){try{$("food").setSelectionRange(sel[0],sel[1])}catch(e){}}}
+  paintChrome();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("input",function(ev){
+  var id=ev.target.id,v=ev.target.value;
+  if(id==="food"){S.form.food=v;if(!S.form.touched){S.form.tags=detect(S.form.food,S.form.meal,S.form.portion);$("tagrow").innerHTML=tagChips()}}
+  else if(id==="note")S.form.note=v;else if(id==="fdate")S.form.date=v;else if(id==="ftime")S.form.time=v;
+  else if(id==="dweight"&&S.dayForm)S.dayForm.weight=v;else if(id==="dnote"&&S.dayForm)S.dayForm.note=v;
+});
+document.addEventListener("change",function(ev){var id=ev.target.id;if(id==="fdate")S.form.date=ev.target.value;else if(id==="ftime")S.form.time=ev.target.value});
+document.addEventListener("click",function(ev){
+  var b=ev.target.closest("[data-act]");if(!b)return;
+  var a=b.getAttribute("data-act"),v=b.getAttribute("data-v"),id=b.getAttribute("data-id");
+  if(a==="connect"){sync(true);return}
+  if(a==="checkupdate"){checkForUpdate(true);return}
+  keepForm();
+  if(a==="meal"){S.form.meal=v;retag();render();return}
+  if(a==="portion"){S.form.portion=v;retag();render();return}
+  if(a==="tag"){var i=S.form.tags.indexOf(v);if(i>=0)S.form.tags.splice(i,1);else S.form.tags.push(v);S.form.touched=true;$("tagrow").innerHTML=tagChips();return}
+  if(a==="alltags"){S.tagsAll=!S.tagsAll;$("tagrow").innerHTML=tagChips();return}
+  if(a==="recent"){S.form.food=v;S.form.touched=false;retag();render();$("food").focus();return}
+  if(a==="canceledit"){S.editing=null;S.form=blankForm();render();return}
+  if(a==="energy"){S.dayForm.energy=S.dayForm.energy===v?"":v;render();return}
+  if(a==="showall"){S.showAll=true;render();return}
+  if(a==="edit"){var e=findEntry(id);if(!e)return;S.editing=e.id;S.confirmDel=null;
+    S.form={food:e.food,meal:e.meal||"Snack",portion:e.portion||"Normal",date:e.date,time:e.time,note:e.note,tags:e.tags.slice(),touched:true};
+    if(route()!=="today")location.hash="#today";else render();
+    setTimeout(function(){window.scrollTo(0,0);$("food").focus()},0);return}
+  if(a==="del"){S.confirmDel=id;render();return}
+  if(a==="delno"){S.confirmDel=null;render();return}
+  if(a==="delyes"){S.confirmDel=null;if(S.editing===id){S.editing=null;S.form=blankForm()}
+    if(changePending(id,function(){return false})){applyLocal({kind:"del",id:id});render();toast("Deleted");return}
+    act("Deleted",{kind:"del",id:id});return}
+});
+document.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  if(ev.target.id==="entryform"){submitEntry();return}
+  if(ev.target.id==="dayform"){keepDayForm();var f=S.dayForm,w=String(f.weight).trim();
+    if(w&&!/^\d{2,3}(\.\d)?$/.test(w)){toast("Weight should be a number like 182.5",true);return}
+    act("Day saved",{kind:"day",date:f.date,f:{weight:w,energy:f.energy,note:f.note.trim()}});return}
+});
+$("refresh").addEventListener("click",function(){keepForm();sync(true)});
+window.addEventListener("hashchange",function(){keepForm();render();window.scrollTo(0,0)});
+
+/* ---------- boot ---------- */
+handleOAuthReturn();
+var cached=store("cache");
+if(cached&&cached.log){S.log=cached.log;S.days=cached.days||{};S.weeks=cached.weeks||[];S.tags=cached.tags||[];S.loadedAt=new Date(cached.at)}
+queue().forEach(applyLocal);
+render();
+sync(false);
+window.addEventListener("online",function(){sync(false)});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
+
+/* ---------- app updates ---------- */
+var APP_VERSION="2026-12-05a";
+var SWREG=null;
+function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
+paintVersion();
+function checkForUpdate(manual){
+  if(!SWREG){if(manual)location.reload();return}
+  if(manual)paintVersion("Checking");
+  SWREG.update().then(function(){
+    if(!manual)return;
+    if(SWREG.installing||SWREG.waiting)paintVersion("Updating");
+    else{paintVersion("Up to date");setTimeout(function(){paintVersion()},2500)}
+  }).catch(function(){if(manual)paintVersion("Could not check")});
+}
+if("serviceWorker" in navigator){
+  var reloading=false,hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){if(!hadController||reloading)return;reloading=true;location.reload()});
+  window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(function(r){SWREG=r;r.update().catch(function(){})}).catch(function(){})});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)checkForUpdate(false)});
+}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+# Kaizen Kitchen
+
+A personal diet app, installable as a phone app (PWA). It shows the current week of a
+12-week plan (one food to drop, one to add), takes quick food-log entries, guesses tags
+for each entry, and tallies the week: alcohol-free days, good foods logged, slips on foods
+already dropped, and the drop-list foods that keep coming back.
+
+Live at https://christianklepac.github.io/diet-desk/
+
+## How it fits together
+
+- **Database:** the `Diet progress tracker` Google Sheet. Each tab is a table: row 1 is the
+  header, records are found by ID (never by row position), dates are `yyyy-mm-dd`, lists are
+  comma-separated. The `Key` tab defines every value.
+  - `Log` A to K: ID (`L-0001`), date, time, meal, food, portion, tags, planned meal, note,
+    source, added. The app adds rows, edits B to I (never H), and clears a deleted row.
+  - `Days` A to D: date, weight (lb), energy (1-5), note. One row per day; the app writes it.
+  - `Weeks` A to I: ID (`W-01`), starts, drop, drop tags, add, add tags, status, check-in date,
+    check-in note. Read only for now.
+  - `Tags` A to F: tag, label, kind (`drop`/`add`), week, keywords, description. Read only.
+    Keywords drive auto-tagging, so a new keyword here reaches every device on the next sync.
+    A drop tag counts as a slip only once its week has started.
+  - `Daily log` and `Summary` are the first tracker, hidden and no longer used.
+- **On the device:** the last copy of the sheet, and any changes made offline or signed out.
+  Those upload on the next sync.
+- **Sign-in:** Google OAuth with the `spreadsheets` scope, by full-page redirect, using the same
+  web client as Practice Console and Bronco Forte Desk. The client ID is public by design.
+  Tokens last about an hour; the app shows **Connect** when it needs a fresh one.
+
+Built on the pattern in "Spreadsheet-backed PWA: how Bronco Forte Desk is built".
+
+## Files
+
+- `index.html`: the whole app
+- `sw.js`: service worker, network-first with a cached copy when offline
+- `manifest.webmanifest`, `icons/`: install metadata
+
+Every change bumps `APP_VERSION` in `index.html` and `CACHE` in `sw.js`.
+Hosted with GitHub Pages from the `main` branch root.
