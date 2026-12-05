@@ -55,7 +55,9 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid color-mix(in s
 .chip{min-height:36px;padding:5px 12px;font-size:14px}
 .chip.add[aria-pressed=true]{background:var(--addbg);color:var(--add);border-color:var(--add)}
 .chip.drop[aria-pressed=true]{background:var(--dropbg);color:var(--drop);border-color:var(--drop)}
+.chip.neu[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chip[aria-pressed=false]{color:var(--mute)}
+.newtag{display:flex;gap:6px;flex:1 1 100%}.newtag input{padding:6px 10px;font-size:15px;max-width:14em}
 .recent .chip{background:transparent}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
@@ -72,7 +74,7 @@ ul.ent li{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:4px 10
 .f{font-weight:600}.f small{font-weight:400;color:var(--mute)}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .tg{font-size:12.5px;padding:1px 8px;border-radius:999px;font-weight:600}
-.tg.add{background:var(--addbg);color:var(--add)}.tg.drop{background:var(--dropbg);color:var(--drop)}.tg.soon{background:var(--soonbg);color:var(--soon)}
+.tg.neu{background:var(--card);color:var(--mute);border:1px solid var(--line)}.tg.add{background:var(--addbg);color:var(--add)}.tg.drop{background:var(--dropbg);color:var(--drop)}.tg.soon{background:var(--soonbg);color:var(--soon)}
 .pend{font-size:12px;color:var(--soon);font-weight:600}
 .note{color:var(--mute);font-size:14px}
 .ia{display:flex;gap:2px}.ia button{font-size:14px;min-height:36px;padding:4px 9px;border:0;border-radius:8px;background:transparent;color:var(--mute);cursor:pointer}
@@ -203,19 +205,26 @@ function weekOn(day){var w=null;for(var i=0;i<S.weeks.length;i++){if(S.weeks[i].
 function tagStart(t){var d=tagDef(t);if(!d||!d.week)return "";var w=weekById(d.week);return w?w.starts:""}
 // A drop tag counts as a slip only once its plan week has started.
 function inEffect(t,day){var d=tagDef(t);if(!d||d.kind!=="drop")return false;var s=tagStart(t);return !!s&&day>=s}
-function tagCls(t,day){var d=tagDef(t);if(!d)return"";return d.kind==="add"?"add":inEffect(t,day)?"drop":"soon"}
+function tagCls(t,day){var d=tagDef(t);if(!d)return"neu";return d.kind==="add"?"add":d.kind==="drop"?(inEffect(t,day)?"drop":"soon"):"neu"}
+function normTag(s){return String(s||"").trim().toLowerCase().replace(/[,;]/g," ").replace(/\s+/g,"-").replace(/^-+|-+$/g,"").slice(0,30)}
 function kwRe(k){return k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/'/g,"'?").replace(/[\s-]+/g,"[\\s-]*")}
 var reCache={key:"",res:[]};
 function tagRes(){
   var key=S.tags.map(function(t){return t.tag+":"+t.keywords.join("|")}).join(";");
-  if(reCache.key!==key){reCache={key:key,res:S.tags.filter(function(t){return t.keywords.length}).map(function(t){
-    return {tag:t.tag,re:new RegExp("(^|[^a-z])("+t.keywords.map(kwRe).join("|")+")(s|es)?(?![a-z])","i")}})}}
+  function mk(ks){return ks.length?new RegExp("(^|[^a-z])("+ks.map(kwRe).join("|")+")(s|es)?(?![a-z])","i"):null}
+  if(reCache.key!==key){reCache={key:key,res:S.tags.map(function(t){
+    // A keyword starting with ! blocks the tag: "!oat milk" keeps oat milk out of dairy.
+    var pos=t.keywords.filter(function(k){return k.charAt(0)!=="!"}),neg=t.keywords.filter(function(k){return k.charAt(0)==="!"}).map(function(k){return k.slice(1).trim()}).filter(Boolean);
+    return {tag:t.tag,re:mk(pos),not:mk(neg)}}).filter(function(x){return x.re})}}
   return reCache.res;
 }
 function detect(food,meal,portion){
   var s=[],t=String(food||"").toLowerCase();
-  tagRes().forEach(function(x){if(x.re.test(t)&&s.indexOf(x.tag)<0)s.push(x.tag)});
-  if(portion==="Large"&&/\b(rice|pasta|noodles|bread|potato(es)?|tortillas?)\b/.test(t)&&tagDef("carbs")&&s.indexOf("carbs")<0)s.push("carbs");
+  // Each comma-separated item is matched on its own, so "oat milk" in one item can't unblock "milk" in another.
+  var items=t.split(/[,;\n]+/).map(function(x){return x.trim()}).filter(Boolean);
+  if(!items.length)items=[t];
+  tagRes().forEach(function(x){if(s.indexOf(x.tag)>=0)return;
+    for(var i=0;i<items.length;i++){if(x.re.test(items[i])&&!(x.not&&x.not.test(items[i]))){s.push(x.tag);return}}});
   return s;
 }
 
@@ -277,6 +286,7 @@ function applyLocal(op){
   if(op.kind==="add"){if(findEntry(op.tmp))return;var f=op.f;S.log.push({id:op.tmp,date:f.date,time:f.time,meal:f.meal,food:f.food,portion:f.portion,tags:f.tags.slice(),plan:"",note:f.note,source:"App",added:"",pending:true});return}
   if(op.kind==="edit"){var e=findEntry(op.id);if(!e)return;var g=op.f;e.date=g.date;e.time=g.time;e.meal=g.meal;e.food=g.food;e.portion=g.portion;e.tags=g.tags.slice();e.note=g.note;e.pending=true;return}
   if(op.kind==="del"){S.log=S.log.filter(function(x){return x.id!==op.id});return}
+  if(op.kind==="newtag"){if(!tagDef(op.tag))S.tags.push({tag:op.tag,label:op.tag,kind:"neutral",week:"",keywords:[op.tag.replace(/-/g," ")],desc:"",pending:true});return}
   if(op.kind==="day"){var d=S.days[op.date]||{date:op.date};d.weight=op.f.weight;d.energy=op.f.energy;d.note=op.f.note;d.pending=true;S.days[op.date]=d;return}
 }
 function logRow(id,f,added){return [id,f.date,f.time,f.meal,safe(f.food),f.portion,f.tags.join(", "),"",safe(f.note),"App",added]}
@@ -300,6 +310,12 @@ async function sendOp(op,ctx){
     await put("Log!B"+r+":I"+r,[[g.date,g.time,g.meal,safe(g.food),g.portion,g.tags.join(", "),null,safe(g.note)]]);
     return;
   }
+  if(op.kind==="newtag"){
+    if(ctx.tagNames.indexOf(op.tag)>=0)return;
+    var tr=++ctx.tagMax;ctx.tagNames.push(op.tag);
+    await put("Tags!A"+tr+":F"+tr,[[op.tag,op.tag,"neutral","",op.tag.replace(/-/g," "),"Added in the app "+iso(new Date(op.at))]]);
+    return;
+  }
   if(op.kind==="day"){
     var dr=ctx.dayRows[op.date];if(!dr){dr=++ctx.dayMax;ctx.dayRows[op.date]=dr}
     await put("Days!A"+dr+":D"+dr,[[op.date,op.f.weight,op.f.energy,safe(op.f.note)]]);
@@ -309,6 +325,7 @@ async function sendOp(op,ctx){
 function buildCtx(got){
   var log=parseLog(got.log),ctx={log:log,rows:{},tmp:{},maxN:0,maxRow:Math.max(1,got.log.length),dayRows:{},dayMax:Math.max(1,got.days.length)};
   log.forEach(function(e){ctx.rows[e.id]=e.row;var m=/^L-(\d+)$/i.exec(e.id);if(m)ctx.maxN=Math.max(ctx.maxN,+m[1])});
+  var tg=parseTags(got.tags);ctx.tagNames=tg.map(function(t){return t.tag});ctx.tagMax=tg.reduce(function(m,t){return Math.max(m,t.row)},1);
   var days=parseDays(got.days);Object.keys(days).forEach(function(d){ctx.dayRows[d]=days[d].row});
   return ctx;
 }
@@ -365,8 +382,12 @@ function retag(){if(!S.form.touched)S.form.tags=detect(S.form.food,S.form.meal,S
 function seg(name,opts,cur){return opts.map(function(o){return '<button type="button" data-act="'+name+'" data-v="'+esc(o)+'" aria-pressed="'+(o===cur)+'">'+esc(o)+'</button>'}).join("")}
 function tagChips(){
   var f=S.form,show=S.tags.filter(function(t){return S.tagsAll||f.tags.indexOf(t.tag)>=0});
-  return show.map(function(t){return '<button type="button" class="chip '+(t.kind==="add"?"add":"drop")+'" data-act="tag" data-v="'+esc(t.tag)+'" aria-pressed="'+(f.tags.indexOf(t.tag)>=0)+'">'+esc(t.label)+'</button>'}).join("")+
-    (S.tags.length?'<button type="button" class="chip" data-act="alltags" aria-pressed="false">'+(S.tagsAll?"Fewer":"All tags")+'</button>':'<span class="small">Tags load after the first sync.</span>');
+  var extra=f.tags.filter(function(t){return !tagDef(t)});
+  return show.map(function(t){return '<button type="button" class="chip '+(t.kind==="add"?"add":t.kind==="drop"?"drop":"neu")+'" data-act="tag" data-v="'+esc(t.tag)+'" aria-pressed="'+(f.tags.indexOf(t.tag)>=0)+'">'+esc(t.label)+'</button>'}).join("")+
+    extra.map(function(t){return '<button type="button" class="chip neu" data-act="tag" data-v="'+esc(t)+'" aria-pressed="true">'+esc(t)+'</button>'}).join("")+
+    (S.tags.length?'<button type="button" class="chip" data-act="alltags" aria-pressed="false">'+(S.tagsAll?"Fewer":"All tags")+'</button>':'')+
+    (S.newTagOpen?'<span class="newtag"><input id="newtag" placeholder="new tag, e.g. cereal" autocapitalize="none" enterkeyhint="done"><button type="button" class="chip" data-act="newtagok" aria-pressed="false">Add</button></span>':
+      '<button type="button" class="chip" data-act="newtag" aria-pressed="false">+ Tag</button>');
 }
 function recentFoods(){
   var since=addDays(today(),-21),freq={},seen={};
@@ -411,12 +432,14 @@ function weekStats(){
   var t=today(),w=weekOn(t),start;
   if(w&&!w.after)start=w.starts;else{var d=now();d.setDate(d.getDate()-((d.getDay()+6)%7));start=iso(d)}
   var ents=S.log.filter(function(e){return e.date>=start&&e.date<=t}),daysSoFar=Math.round((fromIso(t)-fromIso(start))/864e5)+1;
-  var booze={},adds=0,slips=0,cnt={};
-  ents.forEach(function(e){e.tags.forEach(function(k){var d=tagDef(k);if(!d)return;cnt[k]=(cnt[k]||0)+1;if(d.kind==="add")adds++;else if(inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
-  return {start:start,daysSoFar:daysSoFar,af:daysSoFar-Object.keys(booze).length,adds:adds,slips:slips,cnt:cnt,n:ents.length};
+  var booze={},logged={},adds=0,slips=0,cnt={};
+  // Only days with at least one entry count: an empty day says nothing about drinking.
+  ents.forEach(function(e){logged[e.date]=1;e.tags.forEach(function(k){var d=tagDef(k);cnt[k]=(cnt[k]||0)+1;if(!d)return;if(d.kind==="add")adds++;else if(d.kind==="drop"&&inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
+  var nl=Object.keys(logged).length;
+  return {start:start,daysSoFar:daysSoFar,logged:nl,af:nl-Object.keys(booze).length,adds:adds,slips:slips,cnt:cnt,n:ents.length};
 }
 function statsHTML(st){
-  return '<div class="stats"><div class="stat g"><b>'+st.af+'/'+st.daysSoFar+'</b><span>alcohol-free days</span></div>'+
+  return '<div class="stats"><div class="stat g"><b>'+st.af+'/'+st.logged+'</b><span>logged days alcohol-free</span></div>'+
     '<div class="stat g"><b>'+st.adds+'</b><span>good foods logged</span></div>'+
     '<div class="stat '+(st.slips?"r":"")+'"><b>'+st.slips+'</b><span>slips on dropped foods</span></div></div>';
 }
@@ -435,7 +458,7 @@ function weekCard(){
   return h+statsHTML(weekStats())+'</section>';
 }
 function entryHTML(x,day){
-  var tags=x.tags.filter(function(k){return tagDef(k)}).map(function(k){return '<span class="tg '+tagCls(k,day)+'">'+esc(tagDef(k).label)+'</span>'}).join("");
+  var tags=x.tags.map(function(k){var d=tagDef(k);return '<span class="tg '+tagCls(k,day)+'">'+esc(d?d.label:k)+'</span>'}).join("");
   var meta=esc(x.meal)+(x.portion&&x.portion!=="Normal"?", "+esc(x.portion.toLowerCase()):"");
   return '<li class="'+(x.id===S.lastAdded?"new":"")+'"><span class="t">'+esc(fmtT(x.time))+'</span>'+
     '<div><div class="f">'+esc(x.food)+' <small>· '+meta+'</small>'+(x.pending?' <span class="pend">not synced</span>':"")+'</div>'+
@@ -466,7 +489,7 @@ function viewToday(){
 function viewLog(){
   var st=weekStats(),h='<h2 style="margin-top:4px">This week, since '+esc(longDay(st.start))+'</h2><section class="card">'+statsHTML(st).replace('class="stats"','class="stats" style="margin:0 0 14px"');
   var ks=Object.keys(st.cnt).sort(function(a,b){return st.cnt[b]-st.cnt[a]}),mx=1;ks.forEach(function(k){mx=Math.max(mx,st.cnt[k])});
-  h+=ks.length?'<div class="bars">'+ks.map(function(k){var c=tagCls(k,today());return '<div class="bar"><span>'+esc(tagDef(k).label)+'</span><i style="width:'+(st.cnt[k]/mx*100)+'%;background:var(--'+(c==="add"?"add":c==="drop"?"drop":"soon")+')"></i><span class="n">'+st.cnt[k]+'</span></div>'}).join("")+'</div><p class="small" style="margin:8px 0 0">Red: a food already dropped in the plan. Gold: one coming up later.</p>':'<p class="small" style="margin:0">Tags from this week\'s entries will tally here.</p>';
+  h+=ks.length?'<div class="bars">'+ks.map(function(k){var c=tagCls(k,today());return '<div class="bar"><span>'+esc(tagDef(k)?tagDef(k).label:k)+'</span><i style="width:'+(st.cnt[k]/mx*100)+'%;background:var(--'+(c==="add"?"add":c==="drop"?"drop":c==="soon"?"soon":"line")+')"></i><span class="n">'+st.cnt[k]+'</span></div>'}).join("")+'</div><p class="small" style="margin:8px 0 0">Red: already dropped in the plan. Gold: dropped in a later week. Grey: neither.</p>':'<p class="small" style="margin:0">Tags from this week\'s entries will tally here.</p>';
   h+='</section>';
   var since=addDays(today(),-13),bf={},label={};
   S.log.filter(function(e){return e.date>=since}).forEach(function(e){if(e.tags.some(function(k){var d=tagDef(k);return d&&d.kind==="drop"})){var f=e.food.trim().toLowerCase();bf[f]=(bf[f]||0)+1;label[f]=e.food.trim()}});
@@ -534,6 +557,8 @@ document.addEventListener("click",function(ev){
   if(a==="portion"){S.form.portion=v;retag();render();return}
   if(a==="tag"){var i=S.form.tags.indexOf(v);if(i>=0)S.form.tags.splice(i,1);else S.form.tags.push(v);S.form.touched=true;$("tagrow").innerHTML=tagChips();return}
   if(a==="alltags"){S.tagsAll=!S.tagsAll;$("tagrow").innerHTML=tagChips();return}
+  if(a==="newtag"){S.newTagOpen=true;$("tagrow").innerHTML=tagChips();$("newtag").focus();return}
+  if(a==="newtagok"){addNewTag();return}
   if(a==="recent"){S.form.food=v;S.form.touched=false;retag();render();$("food").focus();return}
   if(a==="canceledit"){S.editing=null;S.form=blankForm();render();return}
   if(a==="energy"){S.dayForm.energy=S.dayForm.energy===v?"":v;render();return}
@@ -548,6 +573,14 @@ document.addEventListener("click",function(ev){
     if(changePending(id,function(){return false})){applyLocal({kind:"del",id:id});render();toast("Deleted");return}
     act("Deleted",{kind:"del",id:id});return}
 });
+document.addEventListener("keydown",function(ev){if(ev.target.id==="newtag"&&ev.key==="Enter"){ev.preventDefault();addNewTag()}});
+function addNewTag(){
+  var t=normTag($("newtag")?$("newtag").value:"");S.newTagOpen=false;
+  if(!t){$("tagrow").innerHTML=tagChips();return}
+  if(S.form.tags.indexOf(t)<0)S.form.tags.push(t);S.form.touched=true;
+  if(!tagDef(t)){act("Tag "+t+" added",{kind:"newtag",tag:t,at:Date.now()});return}
+  $("tagrow").innerHTML=tagChips();
+}
 document.addEventListener("submit",function(ev){
   ev.preventDefault();
   if(ev.target.id==="entryform"){submitEntry();return}
@@ -569,7 +602,7 @@ window.addEventListener("online",function(){sync(false)});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-05a";
+var APP_VERSION="2026-12-05b";
 var SWREG=null;
 function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
 paintVersion();
