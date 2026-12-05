@@ -94,6 +94,31 @@ ul.plan li.now{outline:2px solid var(--add)}ul.plan li.past{opacity:.6}
 ul.plan .wn{font-weight:800}ul.plan .dt{color:var(--mute);font-size:13px}
 ul.plan .dd{color:var(--drop)}ul.plan .aa{color:var(--add)}
 .soon-card a{color:var(--add);font-weight:600}
+.wknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}
+.wknav b{font-size:18px}
+.mday{margin-top:16px}.mday.today .dayh{border-color:var(--add)}.mday.today .dayh h2{color:var(--add)}
+ul.meals{list-style:none;margin:0;padding:0}
+ul.meals li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.meals .mt{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+ul.meals .mw{font-weight:600}
+ul.meals li.eaten .mw,ul.meals li.done .mw{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--add)}
+ul.meals li.skipped .mw{color:var(--mute)}
+ul.meals li.prep .mt{color:var(--soon)}
+.mact{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.mact button,.sbtn{font-size:14px;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.mact button.go{background:var(--add);border-color:var(--add);color:#fff;font-weight:700}
+.mact .st{font-size:13px;font-weight:700;color:var(--add)}.mact .st.sk{color:var(--mute)}
+.inl{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;margin-top:6px}.inl input{flex:1 1 12em}
+.inl select{font-size:15px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)}
+.gsec{margin-top:18px}.gsec h2{margin:0 0 4px;font-size:16px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+ul.groc{list-style:none;margin:0;padding:0}
+ul.groc li{border-bottom:1px solid var(--line)}
+ul.groc button.gi{all:unset;box-sizing:border-box;display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:11px 2px;cursor:pointer}
+ul.groc .box{width:24px;height:24px;border-radius:7px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+ul.groc li.got .box{background:var(--add);border-color:var(--add)}
+ul.groc li.got .gn{text-decoration:line-through;color:var(--mute)}
+ul.groc .gn{font-weight:600}ul.groc .ga{font-size:13px;color:var(--mute);font-weight:400}
+ul.groc .stp{font-size:11.5px;color:var(--add);font-weight:700;margin-left:4px}
 .foot{color:var(--mute);font-size:13px;text-align:center;margin-top:24px}
 .foot button{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
@@ -137,7 +162,7 @@ var P="kk.";
 var MEALS=["Breakfast","Lunch","Dinner","Snack","Drink"],PORTIONS=["Small","Normal","Large"];
 var PLAN_DOC="https://claude.ai/artifact/U4LnVp4irdeuUef8nUn7eM",MEAL_DOC="https://claude.ai/artifact/67MYdpoLHmyJXmDCVhRpUN";
 
-var S={log:[],days:{},weeks:[],tags:[],loadedAt:null,authNeeded:false,problem:null,busy:false,
+var S={log:[],days:{},weeks:[],tags:[],meals:[],groc:[],mealWeek:0,editMeal:null,addMealDay:null,loadedAt:null,authNeeded:false,problem:null,busy:false,
   form:null,editing:null,confirmDel:null,lastAdded:null,tagsAll:false,dayForm:null};
 
 /* ---------- helpers ---------- */
@@ -194,6 +219,21 @@ function parseTags(rows){
   for(var i=1;i<rows.length;i++){var r=rows[i]||[];var t=String(r[0]||"").trim().toLowerCase();if(!t)continue;
     var kw=String(r[4]||"").split(",").map(function(k){return k.trim().toLowerCase()}).filter(Boolean);
     out.push({tag:t,label:r[1]||t,kind:String(r[2]||"").trim().toLowerCase(),week:String(r[3]||"").trim().toUpperCase(),keywords:kw,desc:r[5]||"",row:i+1})}
+  return out;
+}
+
+// Meals: A ID, B date, C meal, D what, E status, F log ID, G note, H source
+function parseMeals(rows){
+  var out=[];
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var id=String(r[0]||"").trim();if(!id)continue;
+    out.push({id:id,date:isoOf(r[1]),meal:r[2]||"",what:String(r[3]||""),status:String(r[4]||"planned").trim().toLowerCase()||"planned",log:r[5]||"",note:r[6]||"",source:r[7]||"",row:i+1})}
+  return out;
+}
+// Groceries: A ID, B item, C amount, D section, E store, F status, G staple, H added, I got
+function parseGroc(rows){
+  var out=[];
+  for(var i=1;i<rows.length;i++){var r=rows[i]||[];var id=String(r[0]||"").trim();if(!id)continue;
+    out.push({id:id,item:String(r[1]||""),amount:r[2]||"",section:r[3]||"Other",store:r[4]||"",status:String(r[5]||"need").trim().toLowerCase()||"need",staple:/^y/i.test(String(r[6]||"")),added:isoOf(r[7]),got:isoOf(r[8]),row:i+1})}
   return out;
 }
 
@@ -260,13 +300,15 @@ async function api(path,opts){
   if(!r.ok){var m="";try{m=(await r.json()).error.message}catch(e){}throw {code:"http_"+r.status,message:m}}
   return r.json();
 }
-var RANGES=["Log!A:K","Days!A:D","Weeks!A:I","Tags!A:F"];
+var RANGES=["Log!A:K","Days!A:D","Weeks!A:I","Tags!A:F","Meals!A:H","Groceries!A:I"];
 async function fetchAll(){
   var j=await api("/values:batchGet?"+RANGES.map(function(r){return "ranges="+encodeURIComponent(r)}).join("&"));
   var vr=j.valueRanges||[];
-  return {log:(vr[0]&&vr[0].values)||[],days:(vr[1]&&vr[1].values)||[],weeks:(vr[2]&&vr[2].values)||[],tags:(vr[3]&&vr[3].values)||[]};
+  function v(i){return (vr[i]&&vr[i].values)||[]}
+  return {log:v(0),days:v(1),weeks:v(2),tags:v(3),meals:v(4),groc:v(5)};
 }
 function put(range,values){return api("/values/"+encodeURIComponent(range)+"?valueInputOption=USER_ENTERED",{method:"PUT",body:JSON.stringify({values:values})})}
+function putMany(data){return api("/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"USER_ENTERED",data:data})})}
 function clearRange(range){return api("/values/"+encodeURIComponent(range)+":clear",{method:"POST",body:"{}"})}
 function explain(e){
   var c=e&&e.code;
@@ -281,15 +323,23 @@ function explain(e){
 /* ---------- queue: every change is applied on the device first, then uploaded ---------- */
 function queue(){return store("queue")||[]}
 function setQueue(q){store("queue",q)}
+function findMeal(id){for(var i=0;i<S.meals.length;i++)if(S.meals[i].id===id)return S.meals[i];return null}
+function findGroc(id){for(var i=0;i<S.groc.length;i++)if(S.groc[i].id===id)return S.groc[i];return null}
 function findEntry(id){for(var i=0;i<S.log.length;i++)if(S.log[i].id===id)return S.log[i];return null}
 function applyLocal(op){
-  if(op.kind==="add"){if(findEntry(op.tmp))return;var f=op.f;S.log.push({id:op.tmp,date:f.date,time:f.time,meal:f.meal,food:f.food,portion:f.portion,tags:f.tags.slice(),plan:"",note:f.note,source:"App",added:"",pending:true});return}
+  if(op.kind==="add"){if(findEntry(op.tmp))return;var f=op.f;S.log.push({id:op.tmp,date:f.date,time:f.time,meal:f.meal,food:f.food,portion:f.portion,tags:f.tags.slice(),plan:f.plan||"",note:f.note,source:"App",added:"",pending:true});return}
+  if(op.kind==="mstatus"){var m=findMeal(op.id);if(m){m.status=op.status;m.log=op.log||"";m.pending=true}return}
+  if(op.kind==="mtext"){var m2=findMeal(op.id);if(m2){m2.what=op.what;m2.pending=true}return}
+  if(op.kind==="madd"){if(findMeal(op.tmp))return;S.meals.push({id:op.tmp,date:op.f.date,meal:op.f.meal,what:op.f.what,status:"planned",log:"",pending:true});return}
+  if(op.kind==="gstatus"){op.ids.forEach(function(id){var g=findGroc(id);if(g){g.status=op.status;if(op.status==="got"||op.status==="have")g.got=g.got||op.day;else g.got="";g.pending=true}});return}
+  if(op.kind==="gadd"){if(findGroc(op.tmp))return;S.groc.push({id:op.tmp,item:op.f.item,amount:op.f.amount,section:op.f.section,store:"",status:"need",staple:false,added:op.day,got:"",pending:true});return}
   if(op.kind==="edit"){var e=findEntry(op.id);if(!e)return;var g=op.f;e.date=g.date;e.time=g.time;e.meal=g.meal;e.food=g.food;e.portion=g.portion;e.tags=g.tags.slice();e.note=g.note;e.pending=true;return}
   if(op.kind==="del"){S.log=S.log.filter(function(x){return x.id!==op.id});return}
   if(op.kind==="newtag"){if(!tagDef(op.tag))S.tags.push({tag:op.tag,label:op.tag,kind:"neutral",week:"",keywords:[op.tag.replace(/-/g," ")],desc:"",pending:true});return}
   if(op.kind==="day"){var d=S.days[op.date]||{date:op.date};d.weight=op.f.weight;d.energy=op.f.energy;d.note=op.f.note;d.pending=true;S.days[op.date]=d;return}
 }
-function logRow(id,f,added){return [id,f.date,f.time,f.meal,safe(f.food),f.portion,f.tags.join(", "),"",safe(f.note),"App",added]}
+function logRow(id,f,added){return [id,f.date,f.time,f.meal,safe(f.food),f.portion,f.tags.join(", "),f.plan||"",safe(f.note),"App",added]}
+function nextId(prefix,n,w){var s=String(n);while(s.length<w)s="0"+s;return prefix+s}
 async function sendOp(op,ctx){
   if(op.kind==="add"){
     var f=op.f;
@@ -310,6 +360,30 @@ async function sendOp(op,ctx){
     await put("Log!B"+r+":I"+r,[[g.date,g.time,g.meal,safe(g.food),g.portion,g.tags.join(", "),null,safe(g.note)]]);
     return;
   }
+  if(op.kind==="mstatus"||op.kind==="mtext"){
+    var mid=ctx.tmp[op.id]||op.id,mr=ctx.mrows[mid];
+    if(!mr)throw {code:"gone",message:"That planned meal is no longer in the sheet."};
+    if(op.kind==="mtext"){await put("Meals!D"+mr,[[safe(op.what)]]);return}
+    var lid=op.log?(ctx.tmp[op.log]||op.log):"";if(/^new-/.test(lid))lid="";
+    await put("Meals!E"+mr+":F"+mr,[[op.status,lid]]);return;
+  }
+  if(op.kind==="madd"){
+    var mn=++ctx.maxM,mrow=++ctx.mMax,mnew=nextId("M-",mn,4);
+    await put("Meals!A"+mrow+":H"+mrow,[[mnew,op.f.date,op.f.meal,safe(op.f.what),"planned","","","App"]]);
+    ctx.tmp[op.tmp]=mnew;ctx.mrows[mnew]=mrow;return;
+  }
+  if(op.kind==="gstatus"){
+    var data=[];
+    op.ids.forEach(function(id){var gid=ctx.tmp[id]||id,gr=ctx.grows[gid];if(!gr)return;
+      data.push({range:"Groceries!F"+gr,values:[[op.status]]});
+      data.push({range:"Groceries!I"+gr,values:[[op.status==="need"?"":op.day]]})});
+    if(data.length)await putMany(data);return;
+  }
+  if(op.kind==="gadd"){
+    var gn=++ctx.maxG,grow=++ctx.gMax,gnew=nextId("G-",gn,3);
+    await put("Groceries!A"+grow+":I"+grow,[[gnew,safe(op.f.item),safe(op.f.amount),op.f.section,"","need","",op.day,""]]);
+    ctx.tmp[op.tmp]=gnew;ctx.grows[gnew]=grow;return;
+  }
   if(op.kind==="newtag"){
     if(ctx.tagNames.indexOf(op.tag)>=0)return;
     var tr=++ctx.tagMax;ctx.tagNames.push(op.tag);
@@ -325,6 +399,10 @@ async function sendOp(op,ctx){
 function buildCtx(got){
   var log=parseLog(got.log),ctx={log:log,rows:{},tmp:{},maxN:0,maxRow:Math.max(1,got.log.length),dayRows:{},dayMax:Math.max(1,got.days.length)};
   log.forEach(function(e){ctx.rows[e.id]=e.row;var m=/^L-(\d+)$/i.exec(e.id);if(m)ctx.maxN=Math.max(ctx.maxN,+m[1])});
+  var ms=parseMeals(got.meals);ctx.mrows={};ctx.maxM=0;ctx.mMax=Math.max(1,got.meals.length);
+  ms.forEach(function(m){ctx.mrows[m.id]=m.row;var x=/^M-(\d+)$/i.exec(m.id);if(x)ctx.maxM=Math.max(ctx.maxM,+x[1])});
+  var gs=parseGroc(got.groc);ctx.grows={};ctx.maxG=0;ctx.gMax=Math.max(1,got.groc.length);
+  gs.forEach(function(g){ctx.grows[g.id]=g.row;var x=/^G-(\d+)$/i.exec(g.id);if(x)ctx.maxG=Math.max(ctx.maxG,+x[1])});
   var tg=parseTags(got.tags);ctx.tagNames=tg.map(function(t){return t.tag});ctx.tagMax=tg.reduce(function(m,t){return Math.max(m,t.row)},1);
   var days=parseDays(got.days);Object.keys(days).forEach(function(d){ctx.dayRows[d]=days[d].row});
   return ctx;
@@ -338,25 +416,28 @@ async function sync(interactive){
     var got=await fetchAll(),q=queue();
     if(q.length){
       var ctx=buildCtx(got);
-      while(q.length){
+      // Re-read the queue each time: changes made while this sync runs are added to its end.
+      while((q=queue()).length){
         try{await sendOp(q[0],ctx)}catch(e){if(e.code==="auth"||e.code==="offline")throw e;lost++;S.problem=e.code==="gone"?{t:"One change could not be saved.",d:e.message}:explain(e)}
-        q.shift();setQueue(q);
+        q=queue();q.shift();setQueue(q);
       }
       if(S.lastAdded&&ctx.tmp[S.lastAdded])S.lastAdded=ctx.tmp[S.lastAdded];
       got=await fetchAll();
     }
-    S.log=parseLog(got.log);S.days=parseDays(got.days);S.weeks=parseWeeks(got.weeks);S.tags=parseTags(got.tags);
+    S.log=parseLog(got.log);S.days=parseDays(got.days);S.weeks=parseWeeks(got.weeks);S.tags=parseTags(got.tags);S.meals=parseMeals(got.meals);S.groc=parseGroc(got.groc);
     S.loadedAt=now();S.authNeeded=false;fresh=true;if(!lost)S.problem=null;
-    store("cache",{log:S.log,days:S.days,weeks:S.weeks,tags:S.tags,at:S.loadedAt.getTime()});
+    store("cache",{log:S.log,days:S.days,weeks:S.weeks,tags:S.tags,meals:S.meals,groc:S.groc,at:S.loadedAt.getTime()});
   }catch(e){
     if(e.code==="auth")S.authNeeded=true;else S.problem=explain(e);
   }
   if(fresh)queue().forEach(applyLocal);
   S.busy=false;render();
   if(interactive&&fresh&&!lost)toast("Up to date");
+  if(fresh&&queue().length)setTimeout(function(){sync(false)},300);
 }
 function act(label,op){
-  applyLocal(op);var q=queue();q.push(op);setQueue(q);
+  var ops=Array.isArray(op)?op:[op];
+  ops.forEach(applyLocal);var q=queue();ops.forEach(function(o){q.push(o)});setQueue(q);
   render();
   toast(hasToken()&&navigator.onLine!==false?label:label+". Saved on this device");
   sync(false);
@@ -432,14 +513,16 @@ function weekStats(){
   var t=today(),w=weekOn(t),start;
   if(w&&!w.after)start=w.starts;else{var d=now();d.setDate(d.getDate()-((d.getDay()+6)%7));start=iso(d)}
   var ents=S.log.filter(function(e){return e.date>=start&&e.date<=t}),daysSoFar=Math.round((fromIso(t)-fromIso(start))/864e5)+1;
-  var booze={},logged={},adds=0,slips=0,cnt={};
-  // Only days with at least one entry count: an empty day says nothing about drinking.
-  ents.forEach(function(e){logged[e.date]=1;e.tags.forEach(function(k){var d=tagDef(k);cnt[k]=(cnt[k]||0)+1;if(!d)return;if(d.kind==="add")adds++;else if(d.kind==="drop"&&inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
-  var nl=Object.keys(logged).length;
-  return {start:start,daysSoFar:daysSoFar,logged:nl,af:nl-Object.keys(booze).length,adds:adds,slips:slips,cnt:cnt,n:ents.length};
+  var booze={},adds=0,slips=0,cnt={};
+  ents.forEach(function(e){e.tags.forEach(function(k){var d=tagDef(k);cnt[k]=(cnt[k]||0)+1;if(!d)return;if(d.kind==="add")adds++;else if(d.kind==="drop"&&inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
+  // Alcohol-free days: only finished days count, so today is added tomorrow morning if no drink was logged.
+  // Counting starts at the first day anything was logged in the app. A drink logged later for an earlier day takes that day back off.
+  var first=S.log.reduce(function(m,e){return e.date&&(!m||e.date<m)?e.date:m},""),from=first>start?first:start,done=0,af=0;
+  if(first)for(var dd=from;dd<t;dd=addDays(dd,1)){done++;if(!booze[dd])af++}
+  return {start:start,daysSoFar:daysSoFar,done:done,af:af,adds:adds,slips:slips,cnt:cnt,n:ents.length};
 }
 function statsHTML(st){
-  return '<div class="stats"><div class="stat g"><b>'+st.af+'/'+st.logged+'</b><span>logged days alcohol-free</span></div>'+
+  return '<div class="stats"><div class="stat g"><b>'+st.af+(st.done?'/'+st.done:'')+'</b><span>alcohol-free days, through yesterday</span></div>'+
     '<div class="stat g"><b>'+st.adds+'</b><span>good foods logged</span></div>'+
     '<div class="stat '+(st.slips?"r":"")+'"><b>'+st.slips+'</b><span>slips on dropped foods</span></div></div>';
 }
@@ -484,7 +567,7 @@ function dayFormHTML(){
     '<div class="actions"><button class="btn main" type="submit">Save day</button></div></form></details>';
 }
 function viewToday(){
-  return weekCard()+formHTML()+dayFormHTML()+dayBlock(today(),"Today");
+  return weekCard()+todayMealsCard()+formHTML()+dayFormHTML()+dayBlock(today(),"Today");
 }
 function viewLog(){
   var st=weekStats(),h='<h2 style="margin-top:4px">This week, since '+esc(longDay(st.start))+'</h2><section class="card">'+statsHTML(st).replace('class="stats"','class="stats" style="margin:0 0 14px"');
@@ -511,6 +594,71 @@ function viewPlan(){
       (w.drop?'<div><span class="dd">Drop:</span> '+esc(w.drop)+'</div>':"")+(w.add?'<div><span class="aa">Add:</span> '+esc(w.add)+'</div>':"")+'</div></li>'});
   return h+'</ul>';
 }
+/* ---------- meals ---------- */
+var MORDER={Breakfast:1,Lunch:2,Snack:3,Prep:4,Dinner:5,Drink:6};
+var MTIME={Breakfast:"08:00",Lunch:"12:30",Snack:"15:30",Dinner:"18:30",Drink:"19:00"};
+function mondayOf(day){var d=fromIso(day);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)}
+function mealRow(m){
+  var st=m.status,prep=m.meal==="Prep",h='<li class="'+esc(st)+(prep?" prep":"")+'"><span class="mt">'+esc(prep?"Cook":m.meal)+'</span>';
+  if(S.editMeal===m.id){
+    return h+'<form class="inl mealedit" data-id="'+esc(m.id)+'"><input name="what" value="'+esc(m.what)+'"><button type="submit" class="sbtn">Save</button><button type="button" class="sbtn" data-act="mcancel">Cancel</button></form></li>';
+  }
+  h+='<span class="mw">'+esc(m.what)+(m.pending?' <span class="pend">not synced</span>':"")+'</span><div class="mact">';
+  if(prep)h+=st==="done"?'<span class="st">✓ Done</span><button type="button" data-act="mundo" data-id="'+esc(m.id)+'">Undo</button>':'<button type="button" class="go" data-act="mdone" data-id="'+esc(m.id)+'">Done</button><button type="button" data-act="medit" data-id="'+esc(m.id)+'">Edit</button>';
+  else if(st==="eaten")h+='<span class="st">✓ Eaten, in your log</span><button type="button" data-act="mundo" data-id="'+esc(m.id)+'">Undo</button>';
+  else if(st==="skipped")h+='<span class="st sk">Skipped</span><button type="button" data-act="mundo" data-id="'+esc(m.id)+'">Undo</button>';
+  else h+='<button type="button" class="go" data-act="mate" data-id="'+esc(m.id)+'">Ate it</button><button type="button" data-act="mskip" data-id="'+esc(m.id)+'">Skip</button><button type="button" data-act="medit" data-id="'+esc(m.id)+'">Edit</button>';
+  return h+'</div></li>';
+}
+function mealsOn(day){return S.meals.filter(function(m){return m.date===day}).sort(function(a,b){return (MORDER[a.meal]||9)-(MORDER[b.meal]||9)})}
+function todayMealsCard(){
+  var ms=mealsOn(today());if(!ms.length)return"";
+  return '<section class="card" style="padding-top:6px"><h2 style="margin:8px 0 0">Planned today</h2><ul class="meals">'+ms.map(mealRow).join("")+'</ul></section>';
+}
+function viewMeals(){
+  var mon=addDays(mondayOf(today()),7*S.mealWeek),t=today();
+  var h='<div class="wknav"><button type="button" class="sbtn" data-act="mweek" data-v="-1">‹ Earlier</button><b>Week of '+esc(short(mon))+'</b><button type="button" class="sbtn" data-act="mweek" data-v="1">Later ›</button></div>';
+  for(var i=0;i<7;i++){var day=addDays(mon,i),ms=mealsOn(day);
+    h+='<div class="mday'+(day===t?" today":"")+'"><div class="dayh"><h2>'+esc(day===t?"Today":longDay(day))+'</h2><button type="button" class="sbtn" data-act="maddopen" data-v="'+day+'">+ Add</button></div><ul class="meals">'+ms.map(mealRow).join("")+
+      (S.addMealDay===day?'<li><form class="inl mealadd" data-v="'+day+'"><select name="meal">'+["Breakfast","Lunch","Dinner","Snack","Prep"].map(function(x){return '<option>'+x+'</option>'}).join("")+'</select><input name="what" placeholder="What is planned"><button type="submit" class="sbtn">Add</button><button type="button" class="sbtn" data-act="mcancel">Cancel</button></form></li>':(ms.length?"":'<li class="empty" style="display:block">Nothing planned.</li>'))+'</ul></div>';
+  }
+  if(!S.meals.length)h='<p class="empty">Sync to load the meal plan.</p>'+h;
+  return h+'<p class="small" style="margin-top:16px">"Ate it" adds the meal to your log with tags guessed. Edit it in the log if you changed it.</p>';
+}
+function ateIt(m){
+  var t=Date.now(),tmp="new-"+t,d=today();
+  var f={date:m.date,time:(function(){var dt=MTIME[m.meal]||"",n=hhmm(now());if(m.date!==d)return dt;return dt&&dt<n?dt:n})(),meal:MEALS.indexOf(m.meal)>=0?m.meal:"Snack",food:m.what,portion:"Normal",tags:detect(m.what),note:"",plan:m.id};
+  S.lastAdded=tmp;
+  act("Logged "+f.meal.toLowerCase(),[{kind:"add",tmp:tmp,f:f,at:t},{kind:"mstatus",id:m.id,status:"eaten",log:tmp}]);
+}
+function undoMeal(m){
+  var ops=[{kind:"mstatus",id:m.id,status:"planned",log:""}];
+  if(m.status==="eaten"&&m.log){
+    if(changePending(m.log,function(){return false}))applyLocal({kind:"del",id:m.log});else ops.unshift({kind:"del",id:m.log});
+  }
+  act("Back to planned",ops);
+}
+
+/* ---------- groceries ---------- */
+var GSECT=["Produce","Protein and dairy","Pantry","Frozen","Staples","Other"];
+function grocItem(g,act2,hint){
+  return '<li class="'+esc(g.status)+'"><button type="button" class="gi" data-act="'+act2+'" data-id="'+esc(g.id)+'"><span class="box"'+(act2==="gneed"?' style="border-style:dashed"':'')+'>'+(g.status==="got"?"✓":"")+'</span><span><span class="gn"'+(act2==="gneed"?' style="color:var(--mute)"':'')+'>'+esc(g.item)+'</span>'+(g.staple?'<span class="stp">STAPLE</span>':"")+(g.amount&&!hint?' <span class="ga">· '+esc(g.amount)+'</span>':"")+(hint?' <span class="ga">· '+hint+'</span>':"")+(g.pending?' <span class="pend">not synced</span>':"")+'</span></button></li>';
+}
+function viewGroc(){
+  var need=S.groc.filter(function(g){return g.status==="need"||g.status==="got"}),have=S.groc.filter(function(g){return g.status==="have"});
+  var got=need.filter(function(g){return g.status==="got"}).length;
+  var h='<form class="card" id="gform" autocomplete="off" style="margin-top:4px"><label class="l" for="gitem" style="margin-top:0">Add to the list</label><div class="inl" style="margin:0"><input id="gitem" placeholder="e.g. frozen peas"><select id="gsec">'+GSECT.map(function(x){return '<option'+(x===(S.lastSec||"Produce")?" selected":"")+'>'+x+'</option>'}).join("")+'</select><button type="submit" class="sbtn">Add</button></div></form>';
+  h+='<div class="wknav"><b>'+(need.length-got)+' to get'+(got?' · '+got+' in the cart':'')+'</b>'+(got?'<button type="button" class="sbtn" data-act="gdone">Done shopping</button>':'')+'</div>';
+  var secs=GSECT.slice();need.forEach(function(g){if(secs.indexOf(g.section)<0)secs.push(g.section)});
+  secs.forEach(function(sec){var items=need.filter(function(g){return (g.section||"Other")===sec});if(!items.length)return;
+    h+='<div class="gsec"><h2>'+esc(sec)+'</h2><ul class="groc">'+items.map(function(g){return grocItem(g,"gtoggle")}).join("")+'</ul></div>'});
+  if(!need.length)h+='<p class="empty">The list is empty.</p>';
+  var restock=have.filter(function(g){return g.staple});
+  h+='<details class="more" style="margin-top:18px"><summary>At home ('+have.length+')</summary>'+(restock.length?'<div class="actions" style="margin:0 0 8px"><button type="button" class="sbtn" data-act="grestock">Restock staples ('+restock.length+')</button></div>':'')+
+    '<ul class="groc">'+have.map(function(g){return grocItem(g,"gneed","tap to add back")}).join("")+'</ul></details>';
+  return h;
+}
+
 function viewSoon(what){
   return '<section class="card soon-card" style="margin-top:4px"><h2 style="margin-top:0">'+(what==="meals"?"Meals":"Groceries")+' are coming next</h2>'+
     '<p>'+(what==="meals"?"The weekly meal grid, recipes and one-tap \"ate it\" logging are the next build stage.":"The shopping list with check-off for Trader Joe's is the next build stage.")+'</p>'+
@@ -533,7 +681,7 @@ function render(){
   var r=route(),v=$("view"),focus=document.activeElement&&document.activeElement.id,sel=null;
   if(focus==="food"){try{sel=[$("food").selectionStart,$("food").selectionEnd]}catch(e){}}
   var openMore=Array.prototype.map.call(v.querySelectorAll("details.more"),function(d){return d.open});
-  v.innerHTML=r==="log"?viewLog():r==="plan"?viewPlan():r==="meals"||r==="groceries"?viewSoon(r):viewToday();
+  v.innerHTML=r==="log"?viewLog():r==="plan"?viewPlan():r==="meals"?viewMeals():r==="groceries"?viewGroc():viewToday();
   Array.prototype.forEach.call(v.querySelectorAll("details.more"),function(d,i){if(openMore[i])d.open=true});
   if(focus&&$(focus)){$(focus).focus();if(sel&&focus==="food"){try{$("food").setSelectionRange(sel[0],sel[1])}catch(e){}}}
   paintChrome();
@@ -563,6 +711,20 @@ document.addEventListener("click",function(ev){
   if(a==="canceledit"){S.editing=null;S.form=blankForm();render();return}
   if(a==="energy"){S.dayForm.energy=S.dayForm.energy===v?"":v;render();return}
   if(a==="showall"){S.showAll=true;render();return}
+  if(a==="mweek"){S.mealWeek+=+v;S.addMealDay=null;S.editMeal=null;render();return}
+  if(a==="maddopen"){S.addMealDay=v;S.editMeal=null;render();var inp=document.querySelector("form.mealadd input");if(inp)inp.focus();return}
+  if(a==="mcancel"){S.addMealDay=null;S.editMeal=null;render();return}
+  if(a==="medit"){S.editMeal=id;S.addMealDay=null;render();return}
+  var mm=id&&findMeal(id);
+  if(a==="mate"&&mm){ateIt(mm);return}
+  if(a==="mskip"&&mm){act("Skipped",{kind:"mstatus",id:mm.id,status:"skipped",log:""});return}
+  if(a==="mdone"&&mm){act("Done",{kind:"mstatus",id:mm.id,status:"done",log:""});return}
+  if(a==="mundo"&&mm){undoMeal(mm);return}
+  var gg=id&&findGroc(id);
+  if(a==="gtoggle"&&gg){act(gg.status==="got"?"Back on the list":"In the cart",{kind:"gstatus",ids:[gg.id],status:gg.status==="got"?"need":"got",day:today()});return}
+  if(a==="gneed"&&gg){act("Added back",{kind:"gstatus",ids:[gg.id],status:"need",day:today()});return}
+  if(a==="gdone"){var gids=S.groc.filter(function(g){return g.status==="got"}).map(function(g){return g.id});if(gids.length)act("Shopping done",{kind:"gstatus",ids:gids,status:"have",day:today()});return}
+  if(a==="grestock"){var rids=S.groc.filter(function(g){return g.status==="have"&&g.staple}).map(function(g){return g.id});if(rids.length)act("Staples back on the list",{kind:"gstatus",ids:rids,status:"need",day:today()});return}
   if(a==="edit"){var e=findEntry(id);if(!e)return;S.editing=e.id;S.confirmDel=null;
     S.form={food:e.food,meal:e.meal||"Snack",portion:e.portion||"Normal",date:e.date,time:e.time,note:e.note,tags:e.tags.slice(),touched:true};
     if(route()!=="today")location.hash="#today";else render();
@@ -584,6 +746,14 @@ function addNewTag(){
 document.addEventListener("submit",function(ev){
   ev.preventDefault();
   if(ev.target.id==="entryform"){submitEntry();return}
+  if(ev.target.classList.contains("mealedit")){var mid=ev.target.getAttribute("data-id"),mw=ev.target.elements.what.value.trim();S.editMeal=null;var me=findMeal(mid);
+    if(!me||!mw||mw===me.what){render();return}
+    if(changePending(mid,function(q,i){q[i].f.what=mw})){me.what=mw;render();return}
+    act("Meal updated",{kind:"mtext",id:mid,what:mw});return}
+  if(ev.target.classList.contains("mealadd")){var day=ev.target.getAttribute("data-v"),w2=ev.target.elements.what.value.trim(),ml=ev.target.elements.meal.value;S.addMealDay=null;
+    if(!w2){render();return}var t2=Date.now();act("Meal added",{kind:"madd",tmp:"newm-"+t2,f:{date:day,meal:ml,what:w2},at:t2});return}
+  if(ev.target.id==="gform"){var it=$("gitem").value.trim(),sec=$("gsec").value;S.lastSec=sec;if(!it)return;var t3=Date.now();
+    act("Added",{kind:"gadd",tmp:"newg-"+t3,f:{item:it,amount:"",section:sec},day:today(),at:t3});setTimeout(function(){if($("gitem"))$("gitem").focus()},0);return}
   if(ev.target.id==="dayform"){keepDayForm();var f=S.dayForm,w=String(f.weight).trim();
     if(w&&!/^\d{2,3}(\.\d)?$/.test(w)){toast("Weight should be a number like 182.5",true);return}
     act("Day saved",{kind:"day",date:f.date,f:{weight:w,energy:f.energy,note:f.note.trim()}});return}
@@ -594,7 +764,7 @@ window.addEventListener("hashchange",function(){keepForm();render();window.scrol
 /* ---------- boot ---------- */
 handleOAuthReturn();
 var cached=store("cache");
-if(cached&&cached.log){S.log=cached.log;S.days=cached.days||{};S.weeks=cached.weeks||[];S.tags=cached.tags||[];S.loadedAt=new Date(cached.at)}
+if(cached&&cached.log){S.log=cached.log;S.days=cached.days||{};S.weeks=cached.weeks||[];S.tags=cached.tags||[];S.meals=cached.meals||[];S.groc=cached.groc||[];S.loadedAt=new Date(cached.at)}
 queue().forEach(applyLocal);
 render();
 sync(false);
@@ -602,7 +772,7 @@ window.addEventListener("online",function(){sync(false)});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-05b";
+var APP_VERSION="2026-12-05c";
 var SWREG=null;
 function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
 paintVersion();

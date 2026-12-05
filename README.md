@@ -1,7 +1,8 @@
 # Kaizen Kitchen
 
 A personal diet app, installable as a phone app (PWA). It shows the current week of a
-12-week plan (one food to drop, one to add), takes quick food-log entries, guesses tags
+12-week plan (one food to drop, one to add), takes quick food-log entries, shows the
+week's meal plan with one-tap "Ate it" logging, keeps the grocery list, guesses tags
 for each entry, and tallies the week: alcohol-free days, good foods logged, slips on foods
 already dropped, and the drop-list foods that keep coming back.
 
@@ -20,6 +21,11 @@ Live at https://christianklepac.github.io/diet-desk/
   - `Tags` A to F: tag, label, kind (`drop`/`add`), week, keywords, description. Read only.
     Keywords drive auto-tagging, so a new keyword here reaches every device on the next sync.
     A drop tag counts as a slip only once its week has started.
+  - `Meals` A to H: ID (`M-0001`), date, meal (Breakfast, Lunch, Dinner, Snack, Prep), what,
+    status (planned, eaten, skipped, done), log ID, note, source. The app adds rows and writes D
+    (what) and E to F (status and the Log row an "Ate it" created).
+  - `Groceries` A to I: ID (`G-001`), item, amount, section, store, status (need, got, have),
+    staple (yes), added, got. The app adds rows and writes F and I.
   - `Daily log` and `Summary` are the first tracker, hidden and no longer used.
 - **On the device:** the last copy of the sheet, and any changes made offline or signed out.
   Those upload on the next sync.
