@@ -24,8 +24,10 @@ Live at https://christianklepac.github.io/diet-desk/
   - `Meals` A to H: ID (`M-0001`), date, meal (Breakfast, Lunch, Dinner, Snack, Prep), what,
     status (planned, eaten, skipped, done), log ID, note, source. The app adds rows and writes D
     (what) and E to F (status and the Log row an "Ate it" created).
-  - `Groceries` A to I: ID (`G-001`), item, amount, section, store, status (need, got, have),
-    staple (yes), added, got. The app adds rows and writes F and I.
+  - `Groceries` A to J: ID (`G-001`), item, amount (what was bought or is left; no default),
+    section, store, status (need = on the list, got = in the cart, have = at home, out = used up),
+    staple (yes), added, got, note (e.g. "use sparingly"). The app's Kitchen tab adds rows and
+    writes B, C, F, G, I and J. It is both the shopping list and the at-home inventory.
   - `Daily log` and `Summary` are the first tracker, hidden and no longer used.
 - **On the device:** the last copy of the sheet, and any changes made offline or signed out.
   Those upload on the next sync.
