@@ -588,10 +588,19 @@ function viewLog(){
   var ks=Object.keys(st.cnt).sort(function(a,b){return st.cnt[b]-st.cnt[a]}),mx=1;ks.forEach(function(k){mx=Math.max(mx,st.cnt[k])});
   h+=ks.length?'<div class="bars">'+ks.map(function(k){var c=tagCls(k,today());return '<div class="bar"><span>'+esc(tagDef(k)?tagDef(k).label:k)+'</span><i style="width:'+(st.cnt[k]/mx*100)+'%;background:var(--'+(c==="add"?"add":c==="drop"?"drop":c==="soon"?"soon":"line")+')"></i><span class="n">'+st.cnt[k]+'</span></div>'}).join("")+'</div><p class="small" style="margin:8px 0 0">Red: already dropped in the plan. Gold: dropped in a later week. Grey: neither.</p>':'<p class="small" style="margin:0">Tags from this week\'s entries will tally here.</p>';
   h+='</section>';
-  var since=addDays(today(),-13),bf={},label={};
-  S.log.filter(function(e){return e.date>=since}).forEach(function(e){if(e.tags.some(function(k){var d=tagDef(k);return d&&d.kind==="drop"})){var f=e.food.trim().toLowerCase();bf[f]=(bf[f]||0)+1;label[f]=e.food.trim()}});
+  // Count the individual items (the comma-separated parts) that carry a drop tag, not the whole entry,
+  // so "broccoli, carrots, dressing" counts only "dressing".
+  var since=addDays(today(),-13),bf={},label={},why={};
+  function isDrop(k){var d=tagDef(k);return d&&d.kind==="drop"}
+  S.log.filter(function(e){return e.date>=since}).forEach(function(e){
+    var drops=e.tags.filter(isDrop);if(!drops.length)return;
+    var items=e.food.split(/[,;\n]+/).map(function(x){return x.trim()}).filter(Boolean),hit=false;
+    items.forEach(function(it){var ks=detect(it,e.meal,e.portion).filter(function(k){return drops.indexOf(k)>=0});if(!ks.length)return;hit=true;
+      var f=it.toLowerCase();bf[f]=(bf[f]||0)+1;label[f]=it;why[f]=why[f]||{};ks.forEach(function(k){why[f][k]=1})});
+    if(!hit){var f=e.food.trim().toLowerCase();bf[f]=(bf[f]||0)+1;label[f]=e.food.trim();why[f]=why[f]||{};drops.forEach(function(k){why[f][k]=1})}
+  });
   var bt=Object.keys(bf).sort(function(a,b){return bf[b]-bf[a]}).slice(0,6);
-  h+='<h2>Keeps coming back</h2><p class="small" style="margin-top:-4px">Foods on the drop list you\'ve logged most in the last 14 days.</p><ul class="back">'+(bt.length?bt.map(function(f){return '<li><span>'+esc(label[f])+'</span><b>'+bf[f]+'×</b></li>'}).join(""):'<li class="small">Nothing yet.</li>')+'</ul>';
+  h+='<h2>Keeps coming back</h2><p class="small" style="margin-top:-4px">Foods on the drop list you\'ve logged most in the last 14 days, with the tag that put them here.</p><ul class="back">'+(bt.length?bt.map(function(f){return '<li><span>'+esc(label[f])+' <span class="small">· '+Object.keys(why[f]).map(function(k){return esc(tagDef(k)?tagDef(k).label:k)}).join(", ")+'</span></span><b>'+bf[f]+'×</b></li>'}).join(""):'<li class="small">Nothing yet.</li>')+'</ul>';
   var days={};S.log.forEach(function(e){if(e.date)days[e.date]=1});Object.keys(S.days).forEach(function(d){days[d]=1});
   var ds=Object.keys(days).sort().reverse(),t=today();
   if(!ds.length)h+='<p class="empty">No entries yet. Log your first one on Today.</p>';
@@ -822,7 +831,7 @@ window.addEventListener("online",function(){sync(false)});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-05e";
+var APP_VERSION="2026-12-06a";
 var SWREG=null;
 function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
 paintVersion();
