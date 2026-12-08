@@ -543,12 +543,14 @@ function weekStats(){
   ents.forEach(function(e){e.tags.forEach(function(k){var d=tagDef(k);cnt[k]=(cnt[k]||0)+1;if(!d)return;if(d.kind==="add")adds++;else if(d.kind==="drop"&&inEffect(k,e.date))slips++;if(k==="alcohol")booze[e.date]=1})});
   // Alcohol-free days: only finished days count, so today is added tomorrow morning if no drink was logged.
   // Counting starts at the first day anything was logged in the app. A drink logged later for an earlier day takes that day back off.
-  var first=S.log.reduce(function(m,e){return e.date&&(!m||e.date<m)?e.date:m},""),from=first>start?first:start,done=0,af=0;
-  if(first)for(var dd=from;dd<t;dd=addDays(dd,1)){done++;if(!booze[dd])af++}
+  // It is a running streak, not a weekly count: finished days in a row with no alcohol, back to the last drink or the first day logged.
+  var first=S.log.reduce(function(m,e){return e.date&&(!m||e.date<m)?e.date:m},""),drank={},af=0,done=0;
+  S.log.forEach(function(e){if(e.tags.indexOf("alcohol")>=0)drank[e.date]=1});
+  if(first)for(var dd=addDays(t,-1);dd>=first&&!drank[dd];dd=addDays(dd,-1))af++;
   return {start:start,daysSoFar:daysSoFar,done:done,af:af,adds:adds,slips:slips,cnt:cnt,n:ents.length};
 }
 function statsHTML(st){
-  return '<div class="stats"><div class="stat g"><b>'+st.af+(st.done?'/'+st.done:'')+'</b><span>alcohol-free days, through yesterday</span></div>'+
+  return '<div class="stats"><div class="stat g"><b>'+st.af+'</b><span>alcohol-free day'+(st.af===1?'':'s')+' in a row</span></div>'+
     '<div class="stat g"><b>'+st.adds+'</b><span>good foods logged</span></div>'+
     '<div class="stat '+(st.slips?"r":"")+'"><b>'+st.slips+'</b><span>slips on dropped foods</span></div></div>';
 }
