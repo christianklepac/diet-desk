@@ -100,6 +100,9 @@ ul.plan .dd{color:var(--drop)}ul.plan .aa{color:var(--add)}
 ul.meals{list-style:none;margin:0;padding:0}
 ul.meals li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
 ul.meals .mt{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+ul.meals.ideas li{display:block;padding:0}ul.meals.ideas li.prep{display:grid;padding:10px 0}
+button.idea{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:2px 10px;width:100%;text-align:left;background:none;border:0;padding:10px 0;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+button.idea:active{background:color-mix(in srgb,var(--add) 10%,transparent)}
 ul.meals .mw{font-weight:600}ul.meals .mnote{display:block;font-weight:500;font-size:13px;color:var(--soon)}
 ul.meals li.eaten .mw,ul.meals li.done .mw{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--add)}
 ul.meals li.skipped .mw{color:var(--mute)}
@@ -127,7 +130,7 @@ ul.groc .stp{font-size:11.5px;color:var(--add);font-weight:700;margin-left:4px}
 .foot{color:var(--mute);font-size:13px;text-align:center;margin-top:24px}
 .foot button{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav.tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+nav.tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 nav.tabs a{display:flex;align-items:center;justify-content:center;min-height:56px;text-decoration:none;color:var(--mute);font-weight:600;font-size:14px}
 nav.tabs a.on{color:var(--add);box-shadow:inset 0 3px 0 var(--add)}
 #toast{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:6}
@@ -149,7 +152,6 @@ nav.tabs a.on{color:var(--add);box-shadow:inset 0 3px 0 var(--add)}
 <nav class="tabs" aria-label="Views"><div>
   <a href="#today" data-tab="today">Today</a>
   <a href="#log" data-tab="log">Log</a>
-  <a href="#plan" data-tab="plan">Plan</a>
   <a href="#meals" data-tab="meals">Meals</a>
   <a href="#groceries" data-tab="groceries">Kitchen</a>
 </div></nav>
@@ -478,9 +480,16 @@ function changePending(id,fn){
 /* ---------- the entry form ---------- */
 function guessMeal(){var h=now().getHours();return h<10?"Breakfast":h<15?"Lunch":h<17?"Snack":h<21?"Dinner":"Snack"}
 function blankForm(){var n=now();return {food:"",meal:guessMeal(),portion:"Normal",date:iso(n),time:hhmm(n),note:"",tags:[],touched:false}}
+// The time (and date) follow the phone clock until changed by hand, so a form left open is never stale.
+// The meal guess follows too, while nothing is typed and no meal was picked.
+function freshTime(){
+  var f=S.form;if(!f||S.editing)return;var n=now();
+  if(!f.timeSet){f.date=iso(n);f.time=hhmm(n);if($("fdate")&&document.activeElement!==$("fdate"))$("fdate").value=f.date;if($("ftime")&&document.activeElement!==$("ftime"))$("ftime").value=f.time}
+  if(!f.mealSet&&!f.food.trim()&&f.meal!==guessMeal()){f.meal=guessMeal();if(route()==="today"&&$("entryform"))render()}
+}
 function keepForm(){
   if(!S.form||!$("food"))return;
-  S.form.food=$("food").value;S.form.note=$("note")?$("note").value:S.form.note;
+  S.form.food=$("food").value;
   if($("fdate"))S.form.date=$("fdate").value||S.form.date;if($("ftime"))S.form.time=$("ftime").value;
   keepDayForm();
 }
@@ -510,15 +519,12 @@ function formHTML(){
     '<label class="l">Meal</label><div class="row seg">'+seg("meal",MEALS,f.meal)+'</div>'+
     '<label class="l">Portion</label><div class="row seg">'+seg("portion",PORTIONS,f.portion)+'</div>'+
     '<label class="l">Tags <span class="small">(guessed from what you type; tap to change)</span></label><div class="row" id="tagrow">'+tagChips()+'</div>'+
-    '<details class="more"'+(ed||f.note||f.date!==today()?" open":"")+'><summary>Time and note</summary>'+
-      '<div class="two"><input type="date" id="fdate" value="'+esc(f.date)+'" aria-label="Date"><input type="time" id="ftime" value="'+esc(f.time)+'" aria-label="Time"></div>'+
-      '<label class="l" for="note">Note <span class="small">(optional: hunger, mood, where you were)</span></label><input id="note" value="'+esc(f.note)+'">'+
-    '</details>'+
+    '<label class="l">When'+(ed||f.timeSet?'':' <span class="small">(follows the clock until you change it)</span>')+'</label><div class="two"><input type="date" id="fdate" value="'+esc(f.date)+'" aria-label="Date"><input type="time" id="ftime" value="'+esc(f.time)+'" aria-label="Time"></div>'+
     '<div class="actions"><button class="btn main" type="submit">'+(ed?"Save changes":"Save")+'</button>'+(ed?'<button class="btn ghost" type="button" data-act="canceledit">Cancel</button>':"")+'</div>'+
   '</form>';
 }
 function submitEntry(){
-  keepForm();var f=S.form;var food=f.food.trim();if(!food){$("food").focus();return}
+  keepForm();freshTime();var f=S.form;var food=f.food.trim();if(!food){$("food").focus();return}
   var data={date:f.date||today(),time:f.time||"",meal:f.meal,food:food,portion:f.portion,tags:f.tags.slice(),note:f.note.trim()};
   var ed=S.editing;S.editing=null;S.form=blankForm();
   if(ed){
@@ -566,7 +572,7 @@ function weekCard(){
   if(w.after)return h+'<div class="lbl">After week '+esc(w.n)+'</div><div class="big">Keep it going. Every change is still in place.</div>'+statsHTML(weekStats())+'</section>';
   h+='<div class="lbl">Week '+esc(w.n)+' · '+esc(short(w.starts))+' to '+esc(short(addDays(w.starts,6)))+'</div>';
   h+='<div class="pair">'+(w.drop?'<div class="d"><b>Drop</b>'+esc(w.drop)+'</div>':"")+(w.add?'<div class="a"><b>Add</b>'+esc(w.add)+'</div>':"")+'</div>';
-  return h+statsHTML(weekStats())+'</section>';
+  return h+statsHTML(weekStats())+lookAhead(w)+'</section>';
 }
 function entryHTML(x,day){
   var tags=x.tags.map(function(k){var d=tagDef(k);return '<span class="tg '+tagCls(k,day)+'">'+esc(d?d.label:k)+'</span>'}).join("");
@@ -622,6 +628,14 @@ function viewLog(){
   if(ds.length>14&&!S.showAll)h+='<div class="actions"><button type="button" class="btn ghost" data-act="showall">Show earlier days</button></div>';
   return h;
 }
+function lookAhead(cur){
+  var next=S.weeks.filter(function(w){return w.starts&&w.starts>cur.starts});
+  if(!next.length)return"";
+  var h='<details class="more ahead"><summary>Look ahead ('+next.length+' more week'+(next.length===1?'':'s')+')</summary><ul class="plan">';
+  next.forEach(function(w){h+='<li><span class="wn">Wk '+esc(w.n)+'</span><div><div class="dt">'+esc(short(w.starts))+'</div>'+
+    (w.drop?'<div><span class="dd">Drop:</span> '+esc(w.drop)+'</div>':"")+(w.add?'<div><span class="aa">Add:</span> '+esc(w.add)+'</div>':"")+'</div></li>'});
+  return h+'</ul><p class="small" style="margin:8px 0 4px">Full notes are in the <a href="'+PLAN_DOC+'" target="_blank" rel="noopener">plan doc</a>.</p></details>';
+}
 function viewPlan(){
   var t=today(),cur=weekOn(t);
   var h='<h2 style="margin-top:4px">The 12-week plan</h2><p class="small" style="margin-top:-4px">One drop and one add a week; earlier changes stay in place. The Sunday check-in arrives in the next update. Full notes are in the <a href="'+PLAN_DOC+'" target="_blank" rel="noopener">plan doc</a>.</p><ul class="plan">';
@@ -649,10 +663,13 @@ function mealRow(m){
 }
 function mealsOn(day){return S.meals.filter(function(m){return m.date===day}).sort(function(a,b){return (MORDER[a.meal]||9)-(MORDER[b.meal]||9)})}
 function todayMealsCard(){
-  var ms=mealsOn(today()),lbl="Planned today";
-  if(!ms.filter(function(m){return m.status==="planned"}).length){var tm=mealsOn(addDays(today(),1));if(tm.length){ms=tm;lbl="Planned tomorrow"}}
+  // Ideas only: nothing here is assumed eaten. Tapping one copies it into the log form to edit and save.
+  var late=now().getHours()>=20,day=late?addDays(today(),1):today(),ms=mealsOn(day),lbl=late?"Tomorrow's ideas":"Today's ideas";
+  if(!ms.length&&late){day=today();ms=mealsOn(day);lbl="Today's ideas"}
   if(!ms.length)return"";
-  return '<section class="card" style="padding-top:6px"><h2 style="margin:8px 0 0">'+lbl+'</h2><ul class="meals">'+ms.map(mealRow).join("")+'</ul></section>';
+  return '<section class="card" style="padding-top:6px"><h2 style="margin:8px 0 0">'+lbl+'</h2><p class="small" style="margin:2px 0 4px">Tap a meal to copy it into the log below.</p><ul class="meals ideas">'+ms.map(function(m){
+    var prep=m.meal==="Prep",inner='<span class="mt">'+esc(prep?"Cook":m.meal)+'</span><span class="mw">'+esc(m.what)+(m.note?'<span class="mnote">'+esc(m.note)+'</span>':"")+'</span>';
+    return prep?'<li class="prep">'+inner+'</li>':'<li><button type="button" class="idea" data-act="idea" data-id="'+esc(m.id)+'">'+inner+'</button></li>'}).join("")+'</ul></section>';
 }
 function viewMeals(){
   var t=today(),mon=addDays(t,7*S.mealWeek);
@@ -724,7 +741,7 @@ function viewSoon(what){
 }
 
 /* ---------- router and render ---------- */
-function route(){var h=location.hash.replace(/^#/,"");return ["today","log","plan","meals","groceries"].indexOf(h)>=0?h:"today"}
+function route(){var h=location.hash.replace(/^#/,"");return ["today","log","meals","groceries"].indexOf(h)>=0?h:"today"}
 function paintChrome(){
   var r=route();Array.prototype.forEach.call(document.querySelectorAll("nav.tabs a"),function(a){a.classList.toggle("on",a.getAttribute("data-tab")===r)});
   var b=$("refresh");b.disabled=S.busy;var q=queue().length;b.textContent=S.busy?"Syncing":q?"Sync ("+q+")":"Sync";
@@ -736,6 +753,7 @@ function paintChrome(){
 }
 function render(){
   if(!S.form)S.form=blankForm();
+  if(!S.editing&&!S.form.timeSet){var _n=now();S.form.date=iso(_n);S.form.time=hhmm(_n)}
   var r=route(),v=$("view"),focus=document.activeElement&&document.activeElement.id,sel=null;
   var ga=document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains("gamount")?[document.activeElement.getAttribute("data-id"),document.activeElement.value]:null;
   if(focus==="food"){try{sel=[$("food").selectionStart,$("food").selectionEnd]}catch(e){}}
@@ -751,25 +769,29 @@ function render(){
 document.addEventListener("input",function(ev){
   var id=ev.target.id,v=ev.target.value;
   if(id==="food"){S.form.food=v;if(!S.form.touched){S.form.tags=detect(S.form.food,S.form.meal,S.form.portion);$("tagrow").innerHTML=tagChips()}}
-  else if(id==="note")S.form.note=v;else if(id==="fdate")S.form.date=v;else if(id==="ftime")S.form.time=v;
+  else if(id==="fdate"){S.form.date=v;S.form.timeSet=true}else if(id==="ftime"){S.form.time=v;S.form.timeSet=true}
   else if(id==="dweight"&&S.dayForm)S.dayForm.weight=v;else if(id==="dnote"&&S.dayForm)S.dayForm.note=v;
 });
 function saveAmount(inp){var gid=inp.getAttribute("data-id"),g=findGroc(gid),v=inp.value.trim();if(!g||v===g.amount)return;
   act("Amount saved",{kind:"gedit",id:gid,f:{amount:v}})}
 document.addEventListener("keydown",function(ev){if(ev.target.classList&&ev.target.classList.contains("gamount")&&ev.key==="Enter"){ev.preventDefault();ev.target.blur()}});
-document.addEventListener("change",function(ev){if(ev.target.classList&&ev.target.classList.contains("gamount")){saveAmount(ev.target);return}var id=ev.target.id;if(id==="fdate")S.form.date=ev.target.value;else if(id==="ftime")S.form.time=ev.target.value});
+document.addEventListener("change",function(ev){if(ev.target.classList&&ev.target.classList.contains("gamount")){saveAmount(ev.target);return}var id=ev.target.id;if(id==="fdate"){S.form.date=ev.target.value;S.form.timeSet=true}else if(id==="ftime"){S.form.time=ev.target.value;S.form.timeSet=true}});
 document.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-act]");if(!b)return;
   var a=b.getAttribute("data-act"),v=b.getAttribute("data-v"),id=b.getAttribute("data-id");
   if(a==="connect"){sync(true);return}
   if(a==="checkupdate"){checkForUpdate(true);return}
   keepForm();
-  if(a==="meal"){S.form.meal=v;retag();render();return}
+  if(a==="meal"){S.form.meal=v;S.form.mealSet=true;retag();render();return}
   if(a==="portion"){S.form.portion=v;retag();render();return}
   if(a==="tag"){var i=S.form.tags.indexOf(v);if(i>=0)S.form.tags.splice(i,1);else S.form.tags.push(v);S.form.touched=true;$("tagrow").innerHTML=tagChips();return}
   if(a==="alltags"){S.tagsAll=!S.tagsAll;$("tagrow").innerHTML=tagChips();return}
   if(a==="newtag"){S.newTagOpen=true;$("tagrow").innerHTML=tagChips();$("newtag").focus();return}
   if(a==="newtagok"){addNewTag();return}
+  if(a==="idea"){var im=S.meals.filter(function(m){return m.id===id})[0];if(!im)return;
+    if(S.editing){S.editing=null;S.form=blankForm()}
+    S.form.food=im.what;if(MEALS.indexOf(im.meal)>=0){S.form.meal=im.meal;S.form.mealSet=true}S.form.touched=false;retag();render();
+    setTimeout(function(){var fi=$("food");if(!fi)return;fi.scrollIntoView({block:"center",behavior:"smooth"});fi.focus();try{fi.setSelectionRange(fi.value.length,fi.value.length)}catch(e){}},0);return}
   if(a==="recent"){S.form.food=v;S.form.touched=false;retag();render();$("food").focus();return}
   if(a==="canceledit"){S.editing=null;S.form=blankForm();render();return}
   if(a==="energy"){S.dayForm.energy=S.dayForm.energy===v?"":v;render();return}
@@ -842,10 +864,13 @@ queue().forEach(applyLocal);
 render();
 if(hasToken()||!trySilent())sync(false);
 window.addEventListener("online",function(){sync(false)});
+document.addEventListener("visibilitychange",function(){if(!document.hidden)freshTime()});
+window.addEventListener("focus",freshTime);
+setInterval(function(){if(!document.hidden)freshTime()},20000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!hasToken()){keepForm();trySilent();return}if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-08a";
+var APP_VERSION="2026-12-09a";
 var SWREG=null;
 function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
 paintVersion();
