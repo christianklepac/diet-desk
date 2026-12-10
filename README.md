@@ -55,3 +55,18 @@ so a sign-in in any of them works for the others. When the pass expires, each ap
 silent renewal (`prompt=none`) and shows Connect only if Google needs the person. Because the
 apps share one origin they also share Cache Storage: each service worker deletes only its own
 old caches (`pc-v*`, `bd-v*`, `kk-v*`), and `pc-img` holds Practice Console photos.
+
+## Apps Script backend (no Google sign-in)
+
+`apps-script/kk-backend.gs` is a small web app that reads and writes the tracker sheet as its
+owner. When the app has its URL and key (stored on the device as `kk.backend`), every read and
+write goes to it (`get`, `put`, `clear`), and the Google sign-in is never used. Without them, the
+app falls back to the OAuth sign-in. Set it up once:
+
+1. In the sheet: Extensions → Apps Script. Replace the contents of `Code.gs` with `kk-backend.gs` and save.
+2. Pick `setup` in the function list and press Run. Approve the access prompt. Copy the key from the execution log.
+3. Deploy → New deployment → type Web app. Execute as: Me. Who has access: Anyone. Deploy and copy the Web app URL.
+4. In the app: Connection (at the bottom of any page) → paste the URL and key → Save.
+
+To change the key, run `setup` again and paste the new key into the app. After editing the
+script, use Deploy → Manage deployments → Edit → Version: New version, so the URL stays the same.

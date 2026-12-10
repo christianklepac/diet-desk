@@ -283,7 +283,19 @@ var AUTH={token:null,exp:0};
 function sharedGet(k){try{var x=localStorage.getItem(k);return x?JSON.parse(x):null}catch(e){return null}}
 function sharedSet(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function loadShared(){var t=sharedGet("gh.auth");if(t&&t.token&&t.exp>Date.now()+60000&&/spreadsheets/.test(t.scope||"")&&(!AUTH.token||t.exp>AUTH.exp)){AUTH.token=t.token;AUTH.exp=t.exp}}
-function hasToken(){if(!(AUTH.token&&AUTH.exp>Date.now()+30000))loadShared();return !!AUTH.token&&AUTH.exp>Date.now()+30000}
+// Apps Script backend: when set up, the app talks to Chris's own script (URL + secret key) and never needs a Google sign-in.
+var BACK=store("backend");
+function backendOn(){return !!(BACK&&BACK.url&&BACK.key)}
+async function gas(body){
+  body.key=BACK.key;var r,j;
+  try{r=await fetch(BACK.url,{method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow"})}catch(e){throw {code:"offline"}}
+  if(!r.ok)throw {code:"http_"+r.status,message:"The Apps Script link answered "+r.status+"."};
+  try{j=await r.json()}catch(e){throw {code:"gas",message:"The Apps Script link didn't send data back. Check it is deployed as a web app that anyone can open."}}
+  if(j.error==="bad key")throw {code:"gaskey"};
+  if(j.error)throw {code:"http_400",message:j.error};
+  return j;
+}
+function hasToken(){if(backendOn())return true;if(!(AUTH.token&&AUTH.exp>Date.now()+30000))loadShared();return !!AUTH.token&&AUTH.exp>Date.now()+30000}
 function consented(){return !!(store("consented")||sharedGet("gh.consented"))}
 // Silent renewal: bounce to Google with prompt=none. If Google needs the person, it returns an
 // error straight away and the Connect button shows as before. Tried at most every 5 minutes.
@@ -321,16 +333,18 @@ async function api(path,opts){
 }
 var RANGES=["Log!A:K","Days!A:D","Weeks!A:I","Tags!A:F","Meals!A:H","Groceries!A:J"];
 async function fetchAll(){
-  var j=await api("/values:batchGet?"+RANGES.map(function(r){return "ranges="+encodeURIComponent(r)}).join("&"));
+  var j=backendOn()?await gas({a:"get",ranges:RANGES}):await api("/values:batchGet?"+RANGES.map(function(r){return "ranges="+encodeURIComponent(r)}).join("&"));
   var vr=j.valueRanges||[];
   function v(i){return (vr[i]&&vr[i].values)||[]}
   return {log:v(0),days:v(1),weeks:v(2),tags:v(3),meals:v(4),groc:v(5)};
 }
-function put(range,values){return api("/values/"+encodeURIComponent(range)+"?valueInputOption=USER_ENTERED",{method:"PUT",body:JSON.stringify({values:values})})}
-function putMany(data){return api("/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"USER_ENTERED",data:data})})}
-function clearRange(range){return api("/values/"+encodeURIComponent(range)+":clear",{method:"POST",body:"{}"})}
+function put(range,values){if(backendOn())return gas({a:"put",data:[{range:range,values:values}]});return api("/values/"+encodeURIComponent(range)+"?valueInputOption=USER_ENTERED",{method:"PUT",body:JSON.stringify({values:values})})}
+function putMany(data){if(backendOn())return gas({a:"put",data:data});return api("/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"USER_ENTERED",data:data})})}
+function clearRange(range){if(backendOn())return gas({a:"clear",range:range});return api("/values/"+encodeURIComponent(range)+":clear",{method:"POST",body:"{}"})}
 function explain(e){
   var c=e&&e.code;
+  if(c==="gaskey")return {t:"The app key doesn't match the Apps Script.",d:"Open Connection at the bottom of the page and paste the key again.",setup:true};
+  if(c==="gas")return {t:"Couldn't reach the Apps Script.",d:e.message,setup:true};
   if(c==="offline")return {t:"No connection.",d:"Changes are saved on this device and upload on the next sync."};
   if(c==="http_403")return {t:"Google refused access to the sheet.",d:"Connect with the Google account that owns the Diet progress tracker. "+((e.message||"").slice(0,140))};
   if(c==="http_404")return {t:"The sheet was not found.",d:"It may have been moved or deleted."};
@@ -742,13 +756,21 @@ function viewSoon(what){
 
 /* ---------- router and render ---------- */
 function route(){var h=location.hash.replace(/^#/,"");return ["today","log","meals","groceries"].indexOf(h)>=0?h:"today"}
+function setupHTML(){
+  var on=backendOn();
+  return '<div class="banner"><b>Connection</b>'+(on?'Using your Apps Script, so no Google sign-in is needed. ':'Paste the Web app URL and the key from your Apps Script. After that the app never asks you to sign in. ')+
+    '<form id="setupform" autocomplete="off"><label class="l" for="s_url">Web app URL</label><input id="s_url" inputmode="url" autocapitalize="none" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(on?BACK.url:"")+'">'+
+    '<label class="l" for="s_key">Key</label><input id="s_key" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(on?BACK.key:"")+'">'+
+    '<div class="actions"><button class="btn main" type="submit">Save</button><button class="btn ghost" type="button" data-act="setupclose">Close</button>'+(on?'<button class="btn ghost" type="button" data-act="setupoff">Stop using it</button>':'')+'</div></form></div>';
+}
 function paintChrome(){
   var r=route();Array.prototype.forEach.call(document.querySelectorAll("nav.tabs a"),function(a){a.classList.toggle("on",a.getAttribute("data-tab")===r)});
   var b=$("refresh");b.disabled=S.busy;var q=queue().length;b.textContent=S.busy?"Syncing":q?"Sync ("+q+")":"Sync";
   var d=now();$("dateline").textContent=longDay(iso(d));
   var bn="";
-  if(S.authNeeded)bn='<div class="banner"><b>Connect to Google to sync.</b>'+(q?q+" change"+(q===1?" is":"s are")+" saved on this device. ":"")+'<br><button type="button" class="btn main" data-act="connect">Connect</button></div>';
-  else if(S.problem)bn='<div class="banner err"><b>'+esc(S.problem.t)+'</b>'+esc(S.problem.d||"")+'</div>';
+  if(S.setupOpen)bn=setupHTML();
+  else if(S.authNeeded)bn='<div class="banner"><b>Connect to Google to sync.</b>'+(q?q+" change"+(q===1?" is":"s are")+" saved on this device. ":"")+'<br><button type="button" class="btn main" data-act="connect">Connect</button> <button type="button" class="btn ghost" data-act="setup">Set up for good</button></div>';
+  else if(S.problem)bn='<div class="banner err"><b>'+esc(S.problem.t)+'</b>'+esc(S.problem.d||"")+(S.problem.setup?'<br><button type="button" class="btn ghost" data-act="setup">Connection</button>':'')+'</div>';
   $("banner").innerHTML=bn;
 }
 function render(){
@@ -781,6 +803,9 @@ document.addEventListener("click",function(ev){
   var a=b.getAttribute("data-act"),v=b.getAttribute("data-v"),id=b.getAttribute("data-id");
   if(a==="connect"){sync(true);return}
   if(a==="checkupdate"){checkForUpdate(true);return}
+  if(a==="setup"){S.setupOpen=true;paintChrome();window.scrollTo(0,0);return}
+  if(a==="setupclose"){S.setupOpen=false;paintChrome();return}
+  if(a==="setupoff"){BACK=null;store("backend",null);S.setupOpen=false;S.loadedAt=null;toast("Back to Google sign-in");sync(false);return}
   keepForm();
   if(a==="meal"){S.form.meal=v;S.form.mealSet=true;retag();render();return}
   if(a==="portion"){S.form.portion=v;retag();render();return}
@@ -834,6 +859,9 @@ function addNewTag(){
   $("tagrow").innerHTML=tagChips();
 }
 document.addEventListener("submit",function(ev){
+  if(ev.target.id==="setupform"){ev.preventDefault();var su=$("s_url").value.trim(),sk=$("s_key").value.trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(su)||!sk){toast("Paste both the script URL and the key");return}
+    BACK={url:su,key:sk};store("backend",BACK);S.setupOpen=false;S.authNeeded=false;S.problem=null;toast("Saved. Syncing");sync(true);return}
   ev.preventDefault();
   if(ev.target.classList.contains("gedit")){var gid=ev.target.getAttribute("data-id"),el=ev.target.elements,g0=findGroc(gid);S.editGroc=null;if(!g0){render();return}
     var nf={},nv={item:el.f_item.value.trim()||g0.item,amount:el.f_amount.value.trim(),note:el.f_note.value.trim(),staple:el.f_staple.checked};
@@ -870,9 +898,9 @@ setInterval(function(){if(!document.hidden)freshTime()},20000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!hasToken()){keepForm();trySilent();return}if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-09a";
+var APP_VERSION="2026-12-10a";
 var SWREG=null;
-function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button>'}
+function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button> · <button type="button" data-act="setup">Connection</button>'}
 paintVersion();
 function checkForUpdate(manual){
   if(!SWREG){if(manual)location.reload();return}
