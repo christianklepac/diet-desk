@@ -113,6 +113,8 @@ ul.meals li.prep .mt{color:var(--soon)}
 .mact .st{font-size:13px;font-weight:700;color:var(--add)}.mact .st.sk{color:var(--mute)}
 .inl{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;margin-top:6px}.inl input{flex:1 1 12em}
 .inl select{font-size:15px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)}
+.cing{display:grid;gap:2px}.cing label{display:flex;align-items:center;gap:8px;min-height:40px}.cing input{width:auto;min-height:0}
+.ready{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}.ready .lblr{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .gsec{margin-top:18px}.gsec h2{margin:0 0 4px;font-size:16px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
 ul.groc{list-style:none;margin:0;padding:0}
 ul.groc li{border-bottom:1px solid var(--line)}
@@ -676,14 +678,18 @@ function mealRow(m){
   return h+'</div></li>';
 }
 function mealsOn(day){return S.meals.filter(function(m){return m.date===day}).sort(function(a,b){return (MORDER[a.meal]||9)-(MORDER[b.meal]||9)})}
+function readyLine(){
+  var r=readyNow();if(!r.length)return"";
+  return '<div class="ready"><span class="lblr">Ready at home</span><div class="row" style="margin-top:6px">'+r.map(function(g){var n=countOf(g);return '<button type="button" class="chip" data-act="readyuse" data-id="'+esc(g.id)+'">'+esc(g.item)+(n!==null?" ("+n+")":"")+'</button>'}).join("")+'</div></div>';
+}
 function todayMealsCard(){
   // Ideas only: nothing here is assumed eaten. Tapping one copies it into the log form to edit and save.
   var late=now().getHours()>=20,day=late?addDays(today(),1):today(),ms=mealsOn(day),lbl=late?"Tomorrow's ideas":"Today's ideas";
   if(!ms.length&&late){day=today();ms=mealsOn(day);lbl="Today's ideas"}
-  if(!ms.length)return"";
+  if(!ms.length){var rl=readyLine();return rl?'<section class="card" style="padding-top:2px">'+rl.replace('class="ready"','class="ready" style="border:0"')+'</section>':""}
   return '<section class="card" style="padding-top:6px"><h2 style="margin:8px 0 0">'+lbl+'</h2><p class="small" style="margin:2px 0 4px">Tap a meal to copy it into the log below.</p><ul class="meals ideas">'+ms.map(function(m){
     var prep=m.meal==="Prep",inner='<span class="mt">'+esc(prep?"Cook":m.meal)+'</span><span class="mw">'+esc(m.what)+(m.note?'<span class="mnote">'+esc(m.note)+'</span>':"")+'</span>';
-    return prep?'<li class="prep">'+inner+'</li>':'<li><button type="button" class="idea" data-act="idea" data-id="'+esc(m.id)+'">'+inner+'</button></li>'}).join("")+'</ul></section>';
+    return prep?'<li class="prep">'+inner+'</li>':'<li><button type="button" class="idea" data-act="idea" data-id="'+esc(m.id)+'">'+inner+'</button></li>'}).join("")+'</ul>'+readyLine()+'</section>';
 }
 function viewMeals(){
   var t=today(),mon=addDays(t,7*S.mealWeek);
@@ -710,7 +716,28 @@ function undoMeal(m){
 }
 
 /* ---------- kitchen: shopping list and what's at home ---------- */
-var GSECT=["Produce","Protein and dairy","Pantry","Frozen","Staples","Other"];
+var GSECT=["Produce","Protein and dairy","Pantry","Frozen","Staples","Other","Cooked","Frozen meal"];
+// Ready to eat: food that is already made (cooked leftovers, bagged frozen meals). Amount holds a count of servings or bags.
+var READY=["Cooked","Frozen meal"];
+function isReady(g){return READY.indexOf(g.section)>=0}
+function readyNow(){return S.groc.filter(function(g){return g.status==="have"&&isReady(g)})}
+function countOf(g){var m=/^\s*(\d+(?:\.\d+)?)\s*$/.exec(String(g.amount||""));return m?+m[1]:null}
+function readyItem(g){
+  if(S.editGroc===g.id)return homeItem(g);
+  var n=countOf(g),since=g.got?(g.section==="Cooked"?"made ":"since ")+short(g.got):"";
+  return '<li class="have"><div class="hrow"><div><span class="gn">'+esc(g.item)+'</span>'+
+    (n!==null?' <span class="ga">· '+n+' left</span>':g.amount?' <span class="ga">· '+esc(g.amount)+'</span>':"")+(g.pending?' <span class="pend">not synced</span>':"")+
+    '<div class="gnote">'+esc([since,g.note].filter(Boolean).join(" · "))+'</div></div>'+
+    '<div class="mact" style="grid-column:auto;margin:0">'+(n!==null&&n>1?'<button type="button" class="go" data-act="gminus" data-id="'+esc(g.id)+'">−1</button>':"")+'<button type="button" data-act="gused" data-id="'+esc(g.id)+'">'+(n===1?"Ate the last":"Used up")+'</button><button type="button" data-act="gedit" data-id="'+esc(g.id)+'">Edit</button></div></div></li>';
+}
+function cookedForm(){
+  var ing=S.groc.filter(function(g){return g.status==="have"&&!isReady(g)}).sort(function(a,b){return a.item.localeCompare(b.item)});
+  return '<form class="card" id="cookform" autocomplete="off"><h2 style="margin:0 0 4px">I cooked something</h2>'+
+    '<label class="l" for="c_what">What did you make?</label><input id="c_what" placeholder="e.g. chicken and white bean soup">'+
+    '<label class="l" for="c_n">How many servings?</label><input id="c_n" inputmode="numeric" placeholder="e.g. 4" style="max-width:8em">'+
+    (ing.length?'<label class="l">Used up any ingredients? <span class="small">(staples go back on the shopping list)</span></label><div class="cing">'+ing.map(function(g){return '<label><input type="checkbox" name="c_used" value="'+esc(g.id)+'"> '+esc(g.item)+(g.staple?' <span class="stp">STAPLE</span>':"")+'</label>'}).join("")+'</div>':"")+
+    '<div class="actions"><button class="btn main" type="submit">Save</button><button class="btn ghost" type="button" data-act="cookclose">Cancel</button></div></form>';
+}
 function bySection(items,fn){
   var secs=GSECT.slice(),h="";items.forEach(function(g){if(secs.indexOf(g.section)<0)secs.push(g.section)});
   secs.forEach(function(sec){var it=items.filter(function(g){return (g.section||"Other")===sec});if(!it.length)return;
@@ -734,8 +761,11 @@ function viewGroc(){
   var h='<div class="row seg" style="margin:2px 0 12px">'+seg("gview",["Shopping list","At home"],v==="home"?"At home":"Shopping list")+'</div>';
   h+='<form class="card" id="gform" autocomplete="off"><label class="l" for="gitem" style="margin-top:0">'+(addHave?"Add something you have":"Add to the list")+'</label><div class="inl" style="margin:0"><input id="gitem" placeholder="'+(addHave?"e.g. frozen peas":"e.g. apples")+'"><select id="gsec">'+GSECT.map(function(x){return '<option'+(x===(S.lastSec||"Produce")?" selected":"")+'>'+x+'</option>'}).join("")+'</select><button type="submit" class="sbtn">Add</button></div></form>';
   if(v==="home"){
-    h+='<div class="wknav"><b>'+have.length+' item'+(have.length===1?"":"s")+' at home</b></div>';
-    h+=have.length?bySection(have,homeItem):'<p class="empty">Nothing recorded yet. Items move here when you finish shopping, or add them above.</p>';
+    var ready=have.filter(isReady),ingr=have.filter(function(g){return !isReady(g)});
+    h+=S.cookOpen?cookedForm():'<div class="actions" style="margin:0 0 12px"><button type="button" class="btn main" data-act="cookopen">I cooked something</button></div>';
+    h+='<div class="gsec"><h2>Ready to eat</h2>'+(ready.length?'<ul class="groc">'+ready.map(readyItem).join("")+'</ul>':'<p class="small">Nothing ready. Use "I cooked something", or add a frozen meal above with the Frozen meal section.</p>')+'</div>';
+    h+='<div class="wknav" style="margin-top:18px"><b>'+ingr.length+' ingredient'+(ingr.length===1?"":"s")+' at home</b></div>';
+    h+=ingr.length?bySection(ingr,homeItem):'<p class="empty">Nothing recorded yet. Items move here when you finish shopping, or add them above.</p>';
     var out=S.groc.filter(function(g){return g.status==="out"});
     if(out.length)h+='<details class="more" style="margin-top:18px"><summary>Used up ('+out.length+')</summary><ul class="groc">'+out.map(function(g){return '<li><button type="button" class="gi" data-act="gneed" data-id="'+esc(g.id)+'"><span class="box" style="border-style:dashed"></span><span><span class="gn" style="color:var(--mute)">'+esc(g.item)+'</span> <span class="ga">· tap to put on the list</span></span></button></li>'}).join("")+'</ul></details>';
     h+='<p class="small" style="margin-top:16px">Used up takes an item off this list; a staple goes straight back on the shopping list. Tap ✕ on the shopping list to drop something you don\'t need. Claude reads this list when planning meals.</p>';
@@ -834,6 +864,12 @@ document.addEventListener("click",function(ev){
   if(a==="gtoggle"&&gg){act(gg.status==="got"?"Back on the list":"In the cart",{kind:"gstatus",ids:[gg.id],status:gg.status==="got"?"need":"got",day:today()});return}
   if(a==="gneed"&&gg){act("On the list",{kind:"gstatus",ids:[gg.id],status:"need",day:today()});return}
   if(a==="gused"&&gg){act(gg.staple?"Used up; back on the list":"Used up",{kind:"gstatus",ids:[gg.id],status:gg.staple?"need":"out",day:today()});return}
+  if(a==="gminus"&&gg){var gn0=countOf(gg);if(gn0===null)return;if(gn0<=1){act("All gone",{kind:"gstatus",ids:[gg.id],status:"out",day:today()});return}
+    act((gn0-1)+" left",{kind:"gedit",id:gg.id,f:{amount:String(gn0-1)}});return}
+  if(a==="cookopen"){S.cookOpen=true;render();setTimeout(function(){if($("c_what"))$("c_what").focus()},0);return}
+  if(a==="cookclose"){S.cookOpen=false;render();return}
+  if(a==="readyuse"&&gg){if(S.editing){S.editing=null;S.form=blankForm()}S.form.food=gg.item;S.form.touched=false;retag();render();
+    setTimeout(function(){var fi=$("food");if(!fi)return;fi.scrollIntoView({block:"center",behavior:"smooth"});fi.focus()},0);return}
   if(a==="gremove"&&gg){act("Removed from the list",{kind:"gstatus",ids:[gg.id],status:"out",day:today()});return}
   if(a==="gedit"&&gg){S.editGroc=gg.id;render();return}
   if(a==="gcancel"){S.editGroc=null;render();return}
@@ -875,6 +911,13 @@ document.addEventListener("submit",function(ev){
     act("Meal updated",{kind:"mtext",id:mid,what:mw});return}
   if(ev.target.classList.contains("mealadd")){var day=ev.target.getAttribute("data-v"),w2=ev.target.elements.what.value.trim(),ml=ev.target.elements.meal.value;S.addMealDay=null;
     if(!w2){render();return}var t2=Date.now();act("Meal added",{kind:"madd",tmp:"newm-"+t2,f:{date:day,meal:ml,what:w2},at:t2});return}
+  if(ev.target.id==="cookform"){var cw=$("c_what").value.trim(),cn=$("c_n").value.trim();if(!cw){$("c_what").focus();return}
+    var used=Array.prototype.filter.call(ev.target.querySelectorAll('input[name="c_used"]'),function(x){return x.checked}).map(function(x){return findGroc(x.value)}).filter(Boolean);
+    var t4=Date.now(),ops=[{kind:"gadd",tmp:"newg-"+t4,f:{item:cw,amount:(cn.match(/\d+(\.\d+)?/)||[""])[0],section:"Cooked",status:"have"},day:today(),at:t4}];
+    var back=used.filter(function(g){return g.staple}).map(function(g){return g.id}),gone=used.filter(function(g){return !g.staple}).map(function(g){return g.id});
+    if(back.length)ops.push({kind:"gstatus",ids:back,status:"need",day:today()});
+    if(gone.length)ops.push({kind:"gstatus",ids:gone,status:"out",day:today()});
+    S.cookOpen=false;act("Added to Ready to eat",ops);return}
   if(ev.target.id==="gform"){var it=$("gitem").value.trim(),sec=$("gsec").value;S.lastSec=sec;if(!it)return;var t3=Date.now();
     act(S.gview==="home"?"Added to At home":"Added to the list",{kind:"gadd",tmp:"newg-"+t3,f:{item:it,amount:"",section:sec,status:S.gview==="home"?"have":"need"},day:today(),at:t3});setTimeout(function(){if($("gitem"))$("gitem").focus()},0);return}
   if(ev.target.id==="dayform"){keepDayForm();var f=S.dayForm,w=String(f.weight).trim();
@@ -898,7 +941,7 @@ setInterval(function(){if(!document.hidden)freshTime()},20000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!hasToken()){keepForm();trySilent();return}if(!document.hidden&&hasToken()&&(!S.loadedAt||Date.now()-S.loadedAt.getTime()>120000))sync(false)});
 
 /* ---------- app updates ---------- */
-var APP_VERSION="2026-12-10a";
+var APP_VERSION="2026-12-11a";
 var SWREG=null;
 function paintVersion(msg){var v=$("ver");if(!v)return;v.innerHTML='Version '+APP_VERSION+' · <button type="button" data-act="checkupdate">'+esc(msg||"Check for update")+'</button> · <button type="button" data-act="setup">Connection</button>'}
 paintVersion();
